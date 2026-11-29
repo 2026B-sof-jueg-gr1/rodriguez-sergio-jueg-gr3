@@ -1,73 +1,134 @@
 // ============================================================================
-// PIXEL DRUMS: GUITAR HERO 3D EDITION + MODO 1 VS 1 ONLINE P2P
+// DRUM JOURNEY - El Viaje de un Baterista
 // ============================================================================
-// - Modo 1 vs 1 Multijugador en tiempo real por WebRTC (PeerJS, sin backend)
-// - Sistema de Salas con Códigos únicos (Host genera código, Rival se une)
-// - Cara a cara (Face-Off) con barra de balance de duelo y HUD de rival en vivo
-// - Estética clásica Guitar Hero en perspectiva Pseudo-3D Pixel Art
-// - Pantalla completa responsiva (Full viewport)
-// - Controles: Q (Verde), W (Rojo), E (Amarillo), R (Azul)
-// - Mecánica 1: Línea de acierto móvil (sube y baja dinámicamente)
-// - Mecánica 2: Notas sostenidas (Hold / Sustain notes con rayos/láser)
-// - Mecánica 3: Tablero rotatorio dinámico (Vertical <-> Horizontal)
-// - Generador de niveles por Web Audio API (análisis de beats y sustain)
-// - Sintetizador de audio 8-bit integrado (Hi-hat, Snare, Tom, Kick)
-// - Rock Meter, Multiplicador x1/x2/x3/x4, Fuego y Chispas Pixel Art
-// - Tienda de personalización con persistencia en LocalStorage
+// Estetica: Cuaderno universitario / esferografo azul / Paper Mario
+// Teclas: ESPACIO (Bombo), R (Hi-Hat), U (Caja)
+// Motor: Phaser 3.60.0 | Audio: Web Audio API | Multiplayer: PeerJS WebRTC
 // ============================================================================
 
-// ----------------------------------------------------------------------------
-// DATOS GLOBALES Y ESTADO PERSISTENTE
-// ----------------------------------------------------------------------------
-const LANE_COUNT = 4;
-const LANE_KEYS = ['Q', 'W', 'E', 'R'];
-const LANE_COLORS = [0x00e676, 0xff1744, 0xffea00, 0x2979ff]; // Verde, Rojo, Amarillo, Azul (GH Style)
-const LANE_HEX = ['#00e676', '#ff1744', '#ffea00', '#2979ff'];
-const LANE_NAMES = ['Hi-Hat (Q)', 'Snare (W)', 'Tom (E)', 'Kick (R)'];
+const LANE_COUNT = 3;
+const LANE_KEYS = ['SPACE', 'R', 'U'];
+const LANE_NAMES = ['Bombo (ESPACIO)', 'Hi-Hat (R)', 'Caja (U)'];
+const LANE_COLORS = [0x1a237e, 0x283593, 0x3949ab];
+const LANE_HEX = ['#1a237e', '#283593', '#3949ab'];
 
-const STORAGE_KEY = 'pixel_drums_save_v2';
+const PAPER = 0xf5f0e1;
+const PAPER_HEX = '#f5f0e1';
+const INK = 0x1a3a7a;
+const INK_HEX = '#1a3a7a';
+const INK_LIGHT = 0x4a7fd4;
+const INK_LIGHT_HEX = '#4a7fd4';
+const GRID_LINE = 0xc8d8e8;
+const RED_MARGIN = 0xcc3333;
+const GREEN = 0x2d8a4e;
+const GREEN_HEX = '#2d8a4e';
+const PENCIL = 0x78909c;
+
+const STORAGE_KEY = 'drum_journey_save_v1';
 function loadSaveData() {
     const def = {
         coins: 100,
         totalScore: 0,
         currentLevel: 1,
         maxLevelReached: 1,
-        drumColor: 0xcc2222,
-        stickColor: 0xffea00,
-        outfitColor: 0x111111,
+        storyAct: 1,
+        drumColor: 0x1a237e,
+        stickColor: 0x283593,
+        outfitColor: 0x3949ab,
         skinColor: 0xffcc99,
-        highwayTheme: 'classic',
-        unlockedDrums: [0x886644, 0xcc2222],
-        unlockedSticks: [0xddcc88, 0xffea00],
-        unlockedOutfits: [0x111111, 0x2244cc],
-        unlockedThemes: ['classic']
+        unlockedDrums: [0x1a237e, 0x283593],
+        unlockedSticks: [0x283593, 0x3949ab],
+        unlockedOutfits: [0x3949ab, 0x1a237e]
     };
     try {
         const saved = localStorage.getItem(STORAGE_KEY);
         if (saved) return Object.assign(def, JSON.parse(saved));
-    } catch (e) {
-        console.warn('LocalStorage error:', e);
-    }
+    } catch (e) {}
     return def;
 }
-
 function saveUserData() {
-    try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(playerData));
-    } catch (e) {
-        console.warn('LocalStorage save error:', e);
-    }
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(playerData)); } catch (e) {}
 }
-
 let playerData = loadSaveData();
+let customAudioData = { buffer: null, name: null };
 
-let customAudioData = {
-    buffer: null,
-    name: null
+// ----------------------------------------------------------------------------
+// DATOS NARRATIVOS - MODO HISTORIA
+// ----------------------------------------------------------------------------
+const STORY_DATA = {
+    acts: [
+        {
+            id: 1, title: 'El Aprendiz',
+            intro: [
+                { speaker: 'Narrador', text: 'Universidad Central de Musica. Primer dia de clases.' },
+                { speaker: 'Junior', text: 'Llegue... con mis baquetas viejas y muchas ganas.' },
+                { speaker: 'Profesor', text: 'Bienvenido. Aqui no basta con sentir el ritmo. Hay que dominarlo.' },
+                { speaker: 'Narrador', text: 'Tu primera leccion: Bombo, Hi-Hat y Caja. Las tres piezas fundamentales.' },
+                { speaker: 'Profesor', text: 'Presiona ESPACIO para el Bombo, R para el Hi-Hat, U para la Caja. Comencemos.' }
+            ],
+            outro: [
+                { speaker: 'Profesor', text: 'Nada mal para ser tu primer dia. Pero esto apenas empieza.' },
+                { speaker: 'Junior', text: 'Senti algo... como si las baquetas fueran parte de mis manos.' }
+            ]
+        },
+        {
+            id: 2, title: 'La Educacion',
+            intro: [
+                { speaker: 'Narrador', text: 'Semanas de teoria, lectura musical y ejercicios de coordinacion.' },
+                { speaker: 'Profesor', text: 'Hoy vamos a trabajar con notas sostenidas. Manten la tecla presionada.' },
+                { speaker: 'Junior', text: 'Las notas largas son como respirar... hay que saber cuando soltar.' }
+            ],
+            outro: [
+                { speaker: 'Junior', text: 'Ya no solo golpeo teclas. Estoy empezando a escuchar la musica.' },
+                { speaker: 'Narrador', text: 'El ritmo deja de ser mecanico. Se convierte en expresion.' }
+            ]
+        },
+        {
+            id: 3, title: 'La Primera Banda',
+            intro: [
+                { speaker: 'Narrador', text: 'Un cartel en la cafeteria: "Se busca baterista para banda de rock."' },
+                { speaker: 'Lucia', text: 'Oye, tu eres el que practica hasta las 11 de la noche, verdad?' },
+                { speaker: 'Junior', text: 'Culpable. Me llamo Junior.' },
+                { speaker: 'Lucia', text: 'Perfecto. Necesitamos alguien asi de loco. Primer ensayo manana.' },
+                { speaker: 'Narrador', text: 'Tu primera banda. El primer ensayo. La velocidad aumenta.' }
+            ],
+            outro: [
+                { speaker: 'Lucia', text: 'Nada mal, baterista. Creo que esto puede funcionar.' },
+                { speaker: 'Junior', text: 'Tocar solo esta bien. Pero tocar con otros... eso es otra cosa.' }
+            ]
+        },
+        {
+            id: 4, title: 'La Competencia',
+            intro: [
+                { speaker: 'Narrador', text: 'Festival de Bandas de la Universidad. El escenario esta listo.' },
+                { speaker: 'Rival', text: 'Asi que tu eres el novato del que todos hablan. Veamos que tienes.' },
+                { speaker: 'Junior', text: 'No soy novato. Soy el que va a ganarte.' },
+                { speaker: 'Narrador', text: 'El publico espera. Las luces se encienden. Es hora de demostrar.' }
+            ],
+            outro: [
+                { speaker: 'Rival', text: '...No esta mal. Nos veremos en el proximo festival.' },
+                { speaker: 'Junior', text: 'Senti la presion. Pero tambien senti que pertenezco aqui.' }
+            ]
+        },
+        {
+            id: 5, title: 'El Profesional',
+            intro: [
+                { speaker: 'Narrador', text: 'El gran concierto. Miles de personas frente al escenario.' },
+                { speaker: 'Lucia', text: 'Junior... mira toda esa gente. Vinieron por nosotros.' },
+                { speaker: 'Junior', text: 'Vinieron por la musica. Y nosotros somos la musica.' },
+                { speaker: 'Narrador', text: 'Todo tu viaje te trajo hasta aqui. Cada golpe cuenta.' }
+            ],
+            outro: [
+                { speaker: 'Narrador', text: 'El publico explota en aplausos. Junior cierra los ojos y sonrie.' },
+                { speaker: 'Junior', text: 'Esto no es el final. Es solo el comienzo de algo mas grande.' },
+                { speaker: 'Narrador', text: 'Fin del Capitulo 1. Gracias por jugar Drum Journey.' }
+            ]
+        }
+    ]
 };
 
 // ----------------------------------------------------------------------------
-// GESTOR MULTIJUGADOR 1 VS 1 P2P (PeerJS / WebRTC)
+// MULTIPLAYER P2P (PeerJS / WebRTC) - Sin cambios funcionales
 // ----------------------------------------------------------------------------
 class MultiplayerManager {
     static init() {
@@ -78,698 +139,422 @@ class MultiplayerManager {
         this.isConnected = false;
         this.currentScene = null;
         this.rivalStats = {
-            score: 0,
-            combo: 0,
-            multiplier: 1,
-            rockMeter: 0.65,
-            hits: 0,
-            misses: 0,
-            lastHit: '',
-            finalScore: 0,
-            accuracy: 0
+            score: 0, combo: 0, multiplier: 1, rockMeter: 0.65,
+            hits: 0, misses: 0, lastHit: '', finalScore: 0, accuracy: 0
         };
     }
-
     static openLobby(scene) {
         this.currentScene = scene;
         const modal = document.getElementById('lobby-modal');
-        if (modal) {
-            modal.style.display = 'flex';
-            this.startHostMode();
-        }
+        if (modal) { modal.style.display = 'flex'; this.startHostMode(); }
     }
-
     static closeLobby() {
         const modal = document.getElementById('lobby-modal');
         if (modal) modal.style.display = 'none';
     }
-
     static startHostMode() {
-        this.isHost = true;
-        this.cleanup();
-
-        // Generar código de sala de 4 dígitos (Ej: ROCK-7429)
+        this.isHost = true; this.cleanup();
         const randNum = Math.floor(1000 + Math.random() * 9000);
-        this.roomCode = `ROCK-${randNum}`;
-
+        this.roomCode = `DRUM-${randNum}`;
         const codeDisplay = document.getElementById('my-room-code');
         const statusDisplay = document.getElementById('host-status');
         if (codeDisplay) codeDisplay.innerText = this.roomCode;
-        if (statusDisplay) statusDisplay.innerText = 'Creando sala en la red...';
-
+        if (statusDisplay) statusDisplay.innerText = 'Creando sala...';
         try {
-            // Inicializar PeerJS con ID público basado en el código
-            const peerId = `pixeldrums-gh-${this.roomCode.toLowerCase()}`;
+            const peerId = `drumjourney-${this.roomCode.toLowerCase()}`;
             this.peer = new Peer(peerId);
-
-            this.peer.on('open', (id) => {
-                if (statusDisplay) statusDisplay.innerText = 'Esperando a que el rival introduzca el código...';
-            });
-
+            this.peer.on('open', () => { if (statusDisplay) statusDisplay.innerText = 'Esperando al rival...'; });
             this.peer.on('connection', (connection) => {
-                this.conn = connection;
-                this.setupConnectionHandlers();
-                if (statusDisplay) statusDisplay.innerText = '¡Rival detectado! Conectando duelo...';
+                this.conn = connection; this.setupConnectionHandlers();
+                if (statusDisplay) statusDisplay.innerText = 'Rival detectado! Conectando...';
             });
-
-            this.peer.on('error', (err) => {
-                console.error('Peer error:', err);
-                if (statusDisplay) statusDisplay.innerText = 'Error al crear sala. Intenta de nuevo.';
-            });
+            this.peer.on('error', () => { if (statusDisplay) statusDisplay.innerText = 'Error. Intenta de nuevo.'; });
         } catch (e) {
-            console.error('PeerJS init failed:', e);
-            if (statusDisplay) statusDisplay.innerText = 'Error cargando PeerJS. Revisa tu conexión.';
+            if (statusDisplay) statusDisplay.innerText = 'Error cargando PeerJS.';
         }
     }
-
     static joinRoom(code) {
-        this.isHost = false;
-        this.cleanup();
-
-        const cleanCode = code.trim().toUpperCase();
-        this.roomCode = cleanCode;
+        this.isHost = false; this.cleanup();
+        const cleanCode = code.trim().toUpperCase(); this.roomCode = cleanCode;
         const statusDisplay = document.getElementById('join-status');
-        if (statusDisplay) statusDisplay.innerText = `Conectando a la sala ${cleanCode}...`;
-
+        if (statusDisplay) statusDisplay.innerText = `Conectando a ${cleanCode}...`;
         try {
             this.peer = new Peer();
-
             this.peer.on('open', () => {
-                const hostPeerId = `pixeldrums-gh-${cleanCode.toLowerCase()}`;
+                const hostPeerId = `drumjourney-${cleanCode.toLowerCase()}`;
                 this.conn = this.peer.connect(hostPeerId, { reliable: true });
                 this.setupConnectionHandlers();
             });
-
-            this.peer.on('error', (err) => {
-                console.error('Peer join error:', err);
-                if (statusDisplay) statusDisplay.innerText = 'Código no encontrado o sala inactiva.';
-            });
+            this.peer.on('error', () => { if (statusDisplay) statusDisplay.innerText = 'Sala no encontrada.'; });
         } catch (e) {
-            console.error('Join failed:', e);
-            if (statusDisplay) statusDisplay.innerText = 'Error de conexión P2P.';
+            if (statusDisplay) statusDisplay.innerText = 'Error de conexion.';
         }
     }
-
     static setupConnectionHandlers() {
         if (!this.conn) return;
-
         this.conn.on('open', () => {
             this.isConnected = true;
-            const statusDisplay = this.isHost ? document.getElementById('host-status') : document.getElementById('join-status');
-            if (statusDisplay) statusDisplay.innerText = '¡CONECTADO! INICIANDO DUELO...';
-
+            const sd = this.isHost ? document.getElementById('host-status') : document.getElementById('join-status');
+            if (sd) sd.innerText = 'CONECTADO! Iniciando duelo...';
             SoundSynth.playCheer();
-
             if (this.isHost) {
-                // El anfitrión envía la configuración del nivel y arranca
                 setTimeout(() => {
-                    const levelToPlay = playerData.currentLevel;
-                    this.send({ type: 'start_match', level: levelToPlay });
-                    this.launchGame(levelToPlay);
+                    const lvl = playerData.currentLevel;
+                    this.send({ type: 'start_match', level: lvl }); this.launchGame(lvl);
                 }, 1200);
             }
         });
-
         this.conn.on('data', (data) => {
-            if (data.type === 'start_match') {
-                this.launchGame(data.level);
-            } else if (data.type === 'stats') {
-                Object.assign(this.rivalStats, data.stats);
-            } else if (data.type === 'game_over') {
-                this.rivalStats.finalScore = data.finalScore;
-                this.rivalStats.accuracy = data.accuracy;
-            } else if (data.type === 'rematch_req') {
-                if (this.currentScene) {
-                    this.currentScene.scene.start('GameScene', { mode: '1v1', isHost: this.isHost, level: playerData.currentLevel });
-                }
-            }
+            if (data.type === 'start_match') this.launchGame(data.level);
+            else if (data.type === 'stats') Object.assign(this.rivalStats, data.stats);
+            else if (data.type === 'game_over') { this.rivalStats.finalScore = data.finalScore; this.rivalStats.accuracy = data.accuracy; }
+            else if (data.type === 'rematch_req') { if (this.currentScene) this.currentScene.scene.start('GameScene', { mode: '1v1', isHost: this.isHost, level: playerData.currentLevel }); }
         });
-
-        this.conn.on('close', () => {
-            this.isConnected = false;
-        });
+        this.conn.on('close', () => { this.isConnected = false; });
     }
-
-    static send(data) {
-        if (this.conn && this.conn.open) {
-            try {
-                this.conn.send(data);
-            } catch (e) {
-                console.warn('Send error:', e);
-            }
-        }
-    }
-
-    static sendStats(stats) {
-        this.send({ type: 'stats', stats });
-    }
-
+    static send(data) { if (this.conn && this.conn.open) try { this.conn.send(data); } catch (e) {} }
+    static sendStats(stats) { this.send({ type: 'stats', stats }); }
     static launchGame(level) {
         this.closeLobby();
-        if (this.currentScene) {
-            this.currentScene.scene.start('GameScene', { mode: '1v1', isHost: this.isHost, level: level });
-        }
+        if (this.currentScene) this.currentScene.scene.start('GameScene', { mode: '1v1', isHost: this.isHost, level: level });
     }
-
     static cleanup() {
-        if (this.conn) {
-            try { this.conn.close(); } catch (e) {}
-            this.conn = null;
-        }
-        if (this.peer) {
-            try { this.peer.destroy(); } catch (e) {}
-            this.peer = null;
-        }
+        if (this.conn) try { this.conn.close(); } catch (e) {} this.conn = null;
+        if (this.peer) try { this.peer.destroy(); } catch (e) {} this.peer = null;
         this.isConnected = false;
     }
 }
 MultiplayerManager.init();
 
-// Funciones globales vinculadas al HTML Modal de la sala
 window.switchLobbyTab = function(tab) {
-    const tabHost = document.getElementById('tab-host');
-    const tabJoin = document.getElementById('tab-join');
-    const btnHost = document.getElementById('tab-host-btn');
-    const btnJoin = document.getElementById('tab-join-btn');
-
-    if (tab === 'host') {
-        tabHost.classList.add('active');
-        tabJoin.classList.remove('active');
-        btnHost.classList.add('active');
-        btnJoin.classList.remove('active');
-        MultiplayerManager.startHostMode();
-    } else {
-        tabJoin.classList.add('active');
-        tabHost.classList.remove('active');
-        btnJoin.classList.add('active');
-        btnHost.classList.remove('active');
-    }
+    const tabHost = document.getElementById('tab-host'), tabJoin = document.getElementById('tab-join');
+    const btnHost = document.getElementById('tab-host-btn'), btnJoin = document.getElementById('tab-join-btn');
+    if (tab === 'host') { tabHost.classList.add('active'); tabJoin.classList.remove('active'); btnHost.classList.add('active'); btnJoin.classList.remove('active'); MultiplayerManager.startHostMode(); }
+    else { tabJoin.classList.add('active'); tabHost.classList.remove('active'); btnJoin.classList.add('active'); btnHost.classList.remove('active'); }
 };
-
-window.copyRoomCode = function() {
-    if (MultiplayerManager.roomCode) {
-        navigator.clipboard.writeText(MultiplayerManager.roomCode);
-        const status = document.getElementById('host-status');
-        if (status) status.innerText = '¡Código copiado al portapapeles!';
-    }
-};
-
-window.joinRoomFromInput = function() {
-    const input = document.getElementById('join-room-input');
-    if (input && input.value.trim().length > 0) {
-        MultiplayerManager.joinRoom(input.value.trim());
-    } else {
-        alert('Por favor ingresa un código de sala válido.');
-    }
-};
-
-window.closeLobbyModal = function() {
-    MultiplayerManager.closeLobby();
-    MultiplayerManager.cleanup();
-};
+window.copyRoomCode = function() { if (MultiplayerManager.roomCode) { navigator.clipboard.writeText(MultiplayerManager.roomCode); const s = document.getElementById('host-status'); if (s) s.innerText = 'Codigo copiado!'; } };
+window.joinRoomFromInput = function() { const input = document.getElementById('join-room-input'); if (input && input.value.trim().length > 0) MultiplayerManager.joinRoom(input.value.trim()); };
+window.closeLobbyModal = function() { MultiplayerManager.closeLobby(); MultiplayerManager.cleanup(); };
 
 // ----------------------------------------------------------------------------
-// SINTETIZADOR DE AUDIO 8-BIT (Web Audio API)
+// SINTETIZADOR DE AUDIO (Web Audio API)
 // ----------------------------------------------------------------------------
 class SoundSynth {
     static init() {
-        if (!SoundSynth.ctx) {
-            const AudioCtx = window.AudioContext || window.webkitAudioContext;
-            SoundSynth.ctx = new AudioCtx();
-        }
-        if (SoundSynth.ctx.state === 'suspended') {
-            SoundSynth.ctx.resume();
-        }
+        if (!SoundSynth.ctx) { SoundSynth.ctx = new (window.AudioContext || window.webkitAudioContext)(); }
+        if (SoundSynth.ctx.state === 'suspended') SoundSynth.ctx.resume();
     }
-
     static playHiHat() {
-        SoundSynth.init();
-        const ctx = SoundSynth.ctx;
-        const now = ctx.currentTime;
-        const bufferSize = ctx.sampleRate * 0.05;
-        const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-        const data = buffer.getChannelData(0);
-        for (let i = 0; i < bufferSize; i++) {
-            data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.015));
-        }
-        const noise = ctx.createBufferSource();
-        noise.buffer = buffer;
-        const filter = ctx.createBiquadFilter();
-        filter.type = 'highpass';
-        filter.frequency.setValueAtTime(7000, now);
-        const gain = ctx.createGain();
-        gain.gain.setValueAtTime(0.4, now);
-        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.05);
-        noise.connect(filter);
-        filter.connect(gain);
-        gain.connect(ctx.destination);
-        noise.start(now);
+        SoundSynth.init(); const ctx = SoundSynth.ctx, now = ctx.currentTime;
+        const bufSize = ctx.sampleRate * 0.05;
+        const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < bufSize; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.015));
+        const src = ctx.createBufferSource(); src.buffer = buf;
+        const filt = ctx.createBiquadFilter(); filt.type = 'highpass'; filt.frequency.setValueAtTime(7000, now);
+        const g = ctx.createGain(); g.gain.setValueAtTime(0.4, now); g.gain.exponentialRampToValueAtTime(0.01, now + 0.05);
+        src.connect(filt); filt.connect(g); g.connect(ctx.destination); src.start(now);
     }
-
     static playSnare() {
-        SoundSynth.init();
-        const ctx = SoundSynth.ctx;
-        const now = ctx.currentTime;
-        const bufferSize = ctx.sampleRate * 0.12;
-        const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-        const data = buffer.getChannelData(0);
-        for (let i = 0; i < bufferSize; i++) {
-            data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.04));
-        }
-        const noise = ctx.createBufferSource();
-        noise.buffer = buffer;
-        const filter = ctx.createBiquadFilter();
-        filter.type = 'highpass';
-        filter.frequency.setValueAtTime(1000, now);
-        const noiseGain = ctx.createGain();
-        noiseGain.gain.setValueAtTime(0.6, now);
-        noiseGain.gain.exponentialRampToValueAtTime(0.01, now + 0.12);
-        noise.connect(filter);
-        filter.connect(noiseGain);
-        noiseGain.connect(ctx.destination);
-        noise.start(now);
-
-        const osc = ctx.createOscillator();
-        const oscGain = ctx.createGain();
-        osc.frequency.setValueAtTime(190, now);
-        osc.frequency.exponentialRampToValueAtTime(60, now + 0.1);
-        oscGain.gain.setValueAtTime(0.7, now);
-        oscGain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
-        osc.connect(oscGain);
-        oscGain.connect(ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.1);
+        SoundSynth.init(); const ctx = SoundSynth.ctx, now = ctx.currentTime;
+        const bufSize = ctx.sampleRate * 0.12;
+        const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < bufSize; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.04));
+        const src = ctx.createBufferSource(); src.buffer = buf;
+        const filt = ctx.createBiquadFilter(); filt.type = 'highpass'; filt.frequency.setValueAtTime(1000, now);
+        const ng = ctx.createGain(); ng.gain.setValueAtTime(0.6, now); ng.gain.exponentialRampToValueAtTime(0.01, now + 0.12);
+        src.connect(filt); filt.connect(ng); ng.connect(ctx.destination); src.start(now);
+        const osc = ctx.createOscillator(), og = ctx.createGain();
+        osc.frequency.setValueAtTime(190, now); osc.frequency.exponentialRampToValueAtTime(60, now + 0.1);
+        og.gain.setValueAtTime(0.7, now); og.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+        osc.connect(og); og.connect(ctx.destination); osc.start(now); osc.stop(now + 0.1);
     }
-
-    static playTom() {
-        SoundSynth.init();
-        const ctx = SoundSynth.ctx;
-        const now = ctx.currentTime;
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(160, now);
-        osc.frequency.exponentialRampToValueAtTime(65, now + 0.18);
-        gain.gain.setValueAtTime(0.8, now);
-        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.18);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.18);
-    }
-
     static playKick() {
-        SoundSynth.init();
-        const ctx = SoundSynth.ctx;
-        const now = ctx.currentTime;
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
+        SoundSynth.init(); const ctx = SoundSynth.ctx, now = ctx.currentTime;
+        const osc = ctx.createOscillator(), g = ctx.createGain();
         osc.type = 'sine';
-        osc.frequency.setValueAtTime(140, now);
-        osc.frequency.exponentialRampToValueAtTime(35, now + 0.15);
-        gain.gain.setValueAtTime(1.0, now);
-        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.22);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.22);
+        osc.frequency.setValueAtTime(140, now); osc.frequency.exponentialRampToValueAtTime(35, now + 0.15);
+        g.gain.setValueAtTime(1.0, now); g.gain.exponentialRampToValueAtTime(0.01, now + 0.22);
+        osc.connect(g); g.connect(ctx.destination); osc.start(now); osc.stop(now + 0.22);
     }
-
     static playLane(lane) {
-        if (lane === 0) SoundSynth.playHiHat();
-        else if (lane === 1) SoundSynth.playSnare();
-        else if (lane === 2) SoundSynth.playTom();
-        else if (lane === 3) SoundSynth.playKick();
+        if (lane === 0) SoundSynth.playKick();
+        else if (lane === 1) SoundSynth.playHiHat();
+        else if (lane === 2) SoundSynth.playSnare();
     }
-
     static playSustainTone(lane) {
-        SoundSynth.init();
-        const ctx = SoundSynth.ctx;
-        const now = ctx.currentTime;
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        const freqs = [330, 220, 165, 110];
-        osc.type = 'sawtooth';
+        SoundSynth.init(); const ctx = SoundSynth.ctx, now = ctx.currentTime;
+        const osc = ctx.createOscillator(), g = ctx.createGain();
+        const freqs = [110, 330, 220]; osc.type = 'sawtooth';
         osc.frequency.setValueAtTime(freqs[lane], now);
-        gain.gain.setValueAtTime(0.08, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.08);
+        g.gain.setValueAtTime(0.08, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+        osc.connect(g); g.connect(ctx.destination); osc.start(now); osc.stop(now + 0.08);
     }
-
     static playMiss() {
-        SoundSynth.init();
-        const ctx = SoundSynth.ctx;
-        const now = ctx.currentTime;
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
+        SoundSynth.init(); const ctx = SoundSynth.ctx, now = ctx.currentTime;
+        const osc = ctx.createOscillator(), g = ctx.createGain();
         osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(80, now);
-        osc.frequency.linearRampToValueAtTime(40, now + 0.12);
-        gain.gain.setValueAtTime(0.3, now);
-        gain.gain.linearRampToValueAtTime(0.01, now + 0.12);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.12);
+        osc.frequency.setValueAtTime(80, now); osc.frequency.linearRampToValueAtTime(40, now + 0.12);
+        g.gain.setValueAtTime(0.3, now); g.gain.linearRampToValueAtTime(0.01, now + 0.12);
+        osc.connect(g); g.connect(ctx.destination); osc.start(now); osc.stop(now + 0.12);
     }
-
     static playCheer() {
-        SoundSynth.init();
-        const ctx = SoundSynth.ctx;
-        const now = ctx.currentTime;
+        SoundSynth.init(); const ctx = SoundSynth.ctx, now = ctx.currentTime;
         for (let j = 0; j < 3; j++) {
-            const bufSize = ctx.sampleRate * 0.4;
-            const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
-            const d = buf.getChannelData(0);
-            for (let i = 0; i < bufSize; i++) d[i] = (Math.random() * 2 - 1) * Math.sin((i / bufSize) * Math.PI);
-            const src = ctx.createBufferSource();
-            src.buffer = buf;
-            const filt = ctx.createBiquadFilter();
-            filt.frequency.setValueAtTime(800 + j * 400, now);
-            const g = ctx.createGain();
-            g.gain.setValueAtTime(0.15, now);
-            g.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
-            src.connect(filt);
-            filt.connect(g);
-            g.connect(ctx.destination);
-            src.start(now + j * 0.08);
+            const bs = ctx.sampleRate * 0.4, b = ctx.createBuffer(1, bs, ctx.sampleRate), d = b.getChannelData(0);
+            for (let i = 0; i < bs; i++) d[i] = (Math.random() * 2 - 1) * Math.sin((i / bs) * Math.PI);
+            const s = ctx.createBufferSource(); s.buffer = b;
+            const f = ctx.createBiquadFilter(); f.frequency.setValueAtTime(800 + j * 400, now);
+            const g = ctx.createGain(); g.gain.setValueAtTime(0.15, now); g.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
+            s.connect(f); f.connect(g); g.connect(ctx.destination); s.start(now + j * 0.08);
         }
     }
 }
 
 // ----------------------------------------------------------------------------
-// GENERADOR DE TEXTURAS PIXEL ART
+// NOTEBOOK THEME - Funciones de dibujo estilo cuaderno
+// ----------------------------------------------------------------------------
+class NotebookTheme {
+    static drawPaperBg(graphics, w, h) {
+        graphics.fillStyle(PAPER);
+        graphics.fillRect(0, 0, w, h);
+        graphics.lineStyle(0.5, GRID_LINE, 0.4);
+        for (let y = 0; y < h; y += 24) graphics.lineBetween(0, y, w, y);
+        for (let x = 0; x < w; x += 24) graphics.lineBetween(x, 0, x, h);
+        graphics.lineStyle(2.5, RED_MARGIN, 0.5);
+        graphics.lineBetween(60, 0, 60, h);
+    }
+
+    static drawDoodleRect(graphics, x, y, w, h, color, lineWidth) {
+        const lw = lineWidth || 2;
+        const jitter = () => (Math.random() - 0.5) * 2;
+        graphics.lineStyle(lw, color, 1);
+        graphics.beginPath();
+        graphics.moveTo(x + jitter(), y + jitter());
+        graphics.lineTo(x + w + jitter(), y + jitter());
+        graphics.lineTo(x + w + jitter(), y + h + jitter());
+        graphics.lineTo(x + jitter(), y + h + jitter());
+        graphics.closePath();
+        graphics.strokePath();
+    }
+
+    static textStyle(size, color, isCaveat) {
+        return {
+            fontSize: `${size}px`,
+            fontFamily: isCaveat ? "'Caveat', cursive" : "'Patrick Hand', 'Caveat', cursive",
+            color: color || INK_HEX,
+            stroke: '#00000000',
+            strokeThickness: 0
+        };
+    }
+
+    static boldTextStyle(size, color) {
+        return {
+            fontSize: `${size}px`,
+            fontFamily: "'Caveat', cursive",
+            fontStyle: 'bold',
+            color: color || INK_HEX
+        };
+    }
+}
+
+// ----------------------------------------------------------------------------
+// GENERADOR DE TEXTURAS - Estilo cuaderno / esferografo
 // ----------------------------------------------------------------------------
 class PixelFactory {
-    static createNoteTexture(scene, key, color, hasRing = false) {
+    static createNoteTexture(scene, key, laneIdx) {
         const g = scene.make.graphics({ add: false });
-        const w = 48, h = 32;
-
-        g.fillStyle(0x000000, 0.7);
-        g.fillEllipse(w / 2, h / 2 + 5, 42, 22);
-
-        g.fillStyle(0x1a1a1a);
-        g.fillEllipse(w / 2, h / 2, 42, 24);
-
-        g.fillStyle(0x777777);
-        g.fillEllipse(w / 2, h / 2 - 2, 38, 20);
-
-        g.fillStyle(color);
-        g.fillEllipse(w / 2, h / 2 - 3, 34, 16);
-
-        g.fillStyle(0xffffff, 0.7);
-        g.fillEllipse(w / 2 - 4, h / 2 - 6, 16, 6);
-
-        if (hasRing) {
-            g.fillStyle(0xffffff, 0.9);
-            g.fillCircle(w / 2, h / 2 - 3, 3);
+        const w = 44, h = 44;
+        const color = LANE_COLORS[laneIdx];
+        // Circulo principal con borde de tinta
+        g.fillStyle(PAPER);
+        g.fillCircle(w / 2, h / 2, 18);
+        g.lineStyle(3, color, 1);
+        g.strokeCircle(w / 2, h / 2, 16);
+        // Patron interior segun lane
+        if (laneIdx === 0) { // Bombo - circulo solido
+            g.fillStyle(color, 0.4);
+            g.fillCircle(w / 2, h / 2, 12);
+            g.fillStyle(color, 0.8);
+            g.fillCircle(w / 2, h / 2, 6);
+        } else if (laneIdx === 1) { // Hi-Hat - lineas cruzadas
+            g.lineStyle(1.5, color, 0.7);
+            g.lineBetween(w/2 - 10, h/2 - 10, w/2 + 10, h/2 + 10);
+            g.lineBetween(w/2 + 10, h/2 - 10, w/2 - 10, h/2 + 10);
+            g.lineBetween(w/2, h/2 - 12, w/2, h/2 + 12);
+            g.lineBetween(w/2 - 12, h/2, w/2 + 12, h/2);
+        } else { // Caja - puntos
+            g.fillStyle(color, 0.6);
+            for (let dx = -8; dx <= 8; dx += 4) {
+                for (let dy = -8; dy <= 8; dy += 4) {
+                    if (dx * dx + dy * dy < 100) g.fillCircle(w/2 + dx, h/2 + dy, 1.2);
+                }
+            }
         }
-
+        // Brillo
+        g.fillStyle(0xffffff, 0.3);
+        g.fillCircle(w/2 - 4, h/2 - 5, 5);
         g.generateTexture(key, w, h);
         g.destroy();
     }
 
-    static createReceptorTexture(scene, key, color) {
+    static createReceptorTexture(scene, key, laneIdx) {
         const g = scene.make.graphics({ add: false });
-        const w = 56, h = 36;
-
-        g.fillStyle(0x0a0a0a);
-        g.fillEllipse(w / 2, h / 2, 54, 32);
-
-        g.lineStyle(3, 0xaaaaaa, 1);
-        g.strokeEllipse(w / 2, h / 2, 50, 28);
-
-        g.lineStyle(2, color, 0.8);
-        g.strokeEllipse(w / 2, h / 2, 42, 22);
-
-        g.fillStyle(0x151515);
-        g.fillEllipse(w / 2, h / 2, 34, 16);
-
-        g.fillStyle(color, 0.5);
-        g.fillCircle(w / 2, h / 2, 4);
-
+        const w = 52, h = 52;
+        const color = LANE_COLORS[laneIdx];
+        g.fillStyle(PAPER, 0.5);
+        g.fillCircle(w/2, h/2, 24);
+        g.lineStyle(2.5, color, 0.6);
+        g.strokeCircle(w/2, h/2, 22);
+        g.lineStyle(1.5, color, 0.3);
+        g.strokeCircle(w/2, h/2, 16);
+        g.fillStyle(color, 0.15);
+        g.fillCircle(w/2, h/2, 10);
         g.generateTexture(key, w, h);
         g.destroy();
     }
 
     static createSparksTexture(scene, key) {
         const g = scene.make.graphics({ add: false });
-        g.fillStyle(0xffffff);
-        g.fillRect(10, 2, 4, 20);
-        g.fillRect(2, 10, 20, 4);
-        g.fillRect(6, 6, 12, 12);
-        g.generateTexture(key, 24, 24);
+        const s = 20;
+        g.fillStyle(INK, 0.8);
+        // Salpicadura de tinta
+        g.fillCircle(s/2, s/2, 3);
+        g.fillCircle(s/2 + 4, s/2 - 3, 1.5);
+        g.fillCircle(s/2 - 5, s/2 + 2, 2);
+        g.fillCircle(s/2 + 2, s/2 + 5, 1);
+        g.fillCircle(s/2 - 3, s/2 - 4, 1.8);
+        g.generateTexture(key, s, s);
         g.destroy();
     }
 
     static createDrummerTexture(scene, key, outfitCol, skinCol, drumCol, stickCol) {
         const g = scene.make.graphics({ add: false });
         const w = 120, h = 100;
-
-        g.fillStyle(0xffcc00);
-        g.fillEllipse(18, 30, 30, 8);
-        g.fillEllipse(102, 30, 30, 8);
-        g.fillStyle(0x888844);
-        g.fillRect(17, 34, 3, 25);
-        g.fillRect(101, 34, 3, 25);
-
-        g.fillStyle(drumCol);
-        g.fillCircle(60, 70, 26);
-        g.fillStyle(0x222222);
-        g.fillCircle(60, 70, 24);
-        g.fillStyle(0xeeeeee);
-        g.fillCircle(60, 70, 20);
-        g.fillStyle(0xff1744);
-        g.fillRect(52, 66, 16, 4);
-        g.fillRect(58, 62, 4, 14);
-
-        g.fillStyle(drumCol);
-        g.fillRect(28, 48, 20, 16);
-        g.fillRect(72, 48, 20, 16);
-        g.fillStyle(0xddddcc);
-        g.fillRect(30, 46, 16, 4);
-        g.fillRect(74, 46, 16, 4);
-
-        g.fillStyle(0xbbbbbb);
-        g.fillRect(14, 58, 18, 12);
-        g.fillStyle(0xffffff);
-        g.fillRect(16, 56, 14, 3);
-
-        g.fillStyle(outfitCol);
+        // Platillos
+        g.lineStyle(2, drumCol, 0.8);
+        g.strokeEllipse(18, 28, 28, 8);
+        g.strokeEllipse(102, 28, 28, 8);
+        g.lineStyle(1.5, PENCIL, 0.5);
+        g.lineBetween(18, 32, 18, 55);
+        g.lineBetween(102, 32, 102, 55);
+        // Bombo
+        g.lineStyle(2.5, drumCol, 0.9);
+        g.strokeCircle(60, 70, 24);
+        g.lineStyle(1.5, drumCol, 0.4);
+        g.strokeCircle(60, 70, 18);
+        g.lineStyle(2, RED_MARGIN, 0.6);
+        g.lineBetween(52, 66, 68, 66);
+        g.lineBetween(52, 74, 68, 74);
+        // Toms
+        g.lineStyle(2, drumCol, 0.7);
+        g.strokeEllipse(38, 52, 18, 10);
+        g.strokeEllipse(82, 52, 18, 10);
+        // Cuerpo
+        g.fillStyle(outfitCol, 0.5);
         g.fillRect(52, 28, 16, 20);
-
-        g.fillStyle(skinCol);
-        g.fillRect(54, 12, 12, 14);
-        g.fillStyle(0x111111);
-        g.fillRect(52, 8, 16, 7);
-        g.fillRect(50, 12, 4, 16);
-        g.fillRect(66, 12, 4, 16);
-        g.fillStyle(0x000000);
-        g.fillRect(54, 16, 12, 3);
-
-        g.fillStyle(skinCol);
-        g.fillRect(44, 30, 8, 4);
-        g.fillRect(68, 30, 8, 4);
-
-        g.fillStyle(stickCol);
-        g.fillRect(34, 26, 14, 3);
-        g.fillRect(72, 26, 14, 3);
-
-        g.generateTexture(key, w, h);
-        g.destroy();
-    }
-
-    static createAmpTexture(scene, key) {
-        const g = scene.make.graphics({ add: false });
-        const w = 70, h = 130;
-
-        g.fillStyle(0x111111);
-        g.fillRect(0, 0, w, h);
-        g.lineStyle(2, 0xd4af37, 1);
-        g.strokeRect(1, 1, w - 2, h - 2);
-
-        g.fillStyle(0x282828);
-        g.fillRect(6, 26, w - 12, h - 34);
-
-        g.fillStyle(0x181818);
-        g.fillCircle(w / 2, 50, 18);
-        g.fillCircle(w / 2, 92, 18);
-        g.fillStyle(0xd4af37);
-        g.fillCircle(w / 2, 50, 5);
-        g.fillCircle(w / 2, 92, 5);
-
-        g.fillStyle(0xd4af37);
-        g.fillRect(6, 6, w - 12, 14);
-        g.fillStyle(0x000000);
-        for (let i = 0; i < 5; i++) {
-            g.fillCircle(14 + i * 10, 13, 2);
-        }
-
+        g.lineStyle(2, outfitCol, 0.8);
+        g.strokeRect(52, 28, 16, 20);
+        // Cabeza
+        g.fillStyle(skinCol, 0.4);
+        g.fillCircle(60, 18, 8);
+        g.lineStyle(2, INK, 0.7);
+        g.strokeCircle(60, 18, 8);
+        // Pelo punk
+        g.lineStyle(1.5, INK, 0.6);
+        g.lineBetween(54, 12, 50, 4);
+        g.lineBetween(58, 10, 56, 2);
+        g.lineBetween(62, 10, 64, 2);
+        g.lineBetween(66, 12, 70, 4);
+        // Brazos y baquetas
+        g.lineStyle(1.5, skinCol, 0.5);
+        g.lineBetween(52, 32, 42, 38);
+        g.lineBetween(68, 32, 78, 38);
+        g.lineStyle(2, stickCol, 0.8);
+        g.lineBetween(36, 24, 48, 40);
+        g.lineBetween(84, 24, 72, 40);
         g.generateTexture(key, w, h);
         g.destroy();
     }
 }
 
 // ----------------------------------------------------------------------------
-// ANALIZADOR DE AUDIO (Web Audio API)
+// ANALIZADOR DE AUDIO
 // ----------------------------------------------------------------------------
 class AudioAnalyzer {
     static analyze(audioBuffer) {
         const channelData = audioBuffer.getChannelData(0);
         const sampleRate = audioBuffer.sampleRate;
-        const duration = audioBuffer.duration;
-
         const windowSize = Math.floor(sampleRate * 0.04);
         const hopSize = Math.floor(windowSize / 2);
         const energies = [];
-
         for (let i = 0; i < channelData.length - windowSize; i += hopSize) {
             let sum = 0;
-            for (let j = 0; j < windowSize; j++) {
-                sum += channelData[i + j] * channelData[i + j];
-            }
-            energies.push({
-                energy: Math.sqrt(sum / windowSize),
-                time: i / sampleRate
-            });
+            for (let j = 0; j < windowSize; j++) sum += channelData[i + j] * channelData[i + j];
+            energies.push({ energy: Math.sqrt(sum / windowSize), time: i / sampleRate });
         }
-
         const notes = [];
-        const avgWindow = 18;
-        const threshold = 1.35;
-        const minGap = 0.16;
+        const avgW = 18, thresh = 1.35, minGap = 0.16;
         let lastTime = -1;
-
-        for (let i = avgWindow; i < energies.length - avgWindow; i++) {
+        for (let i = avgW; i < energies.length - avgW; i++) {
             let localAvg = 0;
-            for (let j = i - avgWindow; j < i + avgWindow; j++) {
-                localAvg += energies[j].energy;
-            }
-            localAvg /= (avgWindow * 2);
-
-            const curr = energies[i].energy;
-            const time = energies[i].time;
-
-            if (curr > localAvg * threshold && (time - lastTime) > minGap) {
-                const lane = AudioAnalyzer._getLane(channelData, Math.floor(time * sampleRate), windowSize, sampleRate);
+            for (let j = i - avgW; j < i + avgW; j++) localAvg += energies[j].energy;
+            localAvg /= (avgW * 2);
+            const curr = energies[i].energy, time = energies[i].time;
+            if (curr > localAvg * thresh && (time - lastTime) > minGap) {
+                const lane = Math.floor(Math.random() * LANE_COUNT);
                 let sustainDur = 0;
                 let lookAhead = i + 1;
-                while (lookAhead < energies.length && lookAhead < i + 25 && energies[lookAhead].energy > localAvg * 1.1) {
-                    lookAhead++;
-                }
+                while (lookAhead < energies.length && lookAhead < i + 25 && energies[lookAhead].energy > localAvg * 1.1) lookAhead++;
                 const sustainedLength = (lookAhead - i) * (hopSize / sampleRate);
-                if (sustainedLength >= 0.5) {
-                    sustainDur = Math.min(sustainedLength, 2.0);
-                }
-
-                notes.push({
-                    time: time,
-                    lane: lane,
-                    duration: sustainDur
-                });
+                if (sustainedLength >= 0.5) sustainDur = Math.min(sustainedLength, 2.0);
+                notes.push({ time, lane, duration: sustainDur });
                 lastTime = time + sustainDur;
             }
         }
-
-        return { notes, duration };
-    }
-
-    static _getLane(data, start, size, rate) {
-        const n = Math.min(size, 256);
-        const bands = [0, 0, 0, 0];
-        const freqs = [[4000, 8000], [1200, 3500], [300, 1000], [40, 250]];
-
-        for (let b = 0; b < 4; b++) {
-            const [fL, fH] = freqs[b];
-            const kL = Math.floor(fL * n / rate);
-            const kH = Math.min(Math.ceil(fH * n / rate), n / 2);
-            for (let k = kL; k <= kH; k++) {
-                let re = 0, im = 0;
-                for (let i = 0; i < n; i++) {
-                    const idx = start + i;
-                    if (idx < data.length) {
-                        const ang = -2 * Math.PI * k * i / n;
-                        re += data[idx] * Math.cos(ang);
-                        im += data[idx] * Math.sin(ang);
-                    }
-                }
-                bands[b] += Math.sqrt(re * re + im * im);
-            }
-        }
-        let maxB = 0;
-        for (let b = 1; b < 4; b++) if (bands[b] > bands[maxB]) maxB = b;
-        return maxB;
+        return { notes, duration: audioBuffer.duration };
     }
 
     static generateLevelSong(level) {
         const duration = 35 + (level - 1) * 8;
-        const bpm = 110 + (level - 1) * 15;
+        const bpm = 100 + (level - 1) * 18;
         const beatStep = 60 / bpm;
         const notes = [];
-
-        let t = 2.0;
-        let stepCount = 0;
-
+        let t = 2.0, stepCount = 0;
         while (t < duration - 2.0) {
             stepCount++;
             const beatInBar = stepCount % 16;
             let spawnLanes = [];
-            let isSustain = false;
-            let sustainDur = 0;
-
+            let isSustain = false, sustainDur = 0;
             if (level === 1) {
-                if (beatInBar % 4 === 0) spawnLanes = [3];
-                else if (beatInBar % 4 === 2) spawnLanes = [1];
-                if (beatInBar % 2 === 0) spawnLanes.push(0);
+                // Solo Bombo y Hi-Hat, ritmo basico
+                if (beatInBar % 4 === 0) spawnLanes = [0]; // Bombo
+                if (beatInBar % 2 === 0) spawnLanes.push(1); // Hi-Hat
+                if (beatInBar % 8 === 4) spawnLanes.push(2); // Caja
             } else if (level === 2) {
-                if (beatInBar === 0 || beatInBar === 8) {
-                    spawnLanes = [3];
-                    isSustain = true;
-                    sustainDur = beatStep * 2.2;
-                } else if (beatInBar === 4 || beatInBar === 12) {
-                    spawnLanes = [1];
-                } else if (beatInBar % 2 === 1) {
-                    spawnLanes = [beatInBar % 4 === 1 ? 0 : 2];
-                }
+                if (beatInBar === 0 || beatInBar === 8) { spawnLanes = [0]; isSustain = true; sustainDur = beatStep * 2; }
+                else if (beatInBar === 4 || beatInBar === 12) spawnLanes = [2];
+                else if (beatInBar % 2 === 1) spawnLanes = [1];
             } else if (level === 3) {
-                if (beatInBar % 4 === 0) spawnLanes = [3];
-                if (beatInBar % 4 === 2) spawnLanes = [1];
-                if (beatInBar % 3 === 0) spawnLanes.push(2);
-                if (beatInBar % 2 === 1 && Math.random() > 0.4) spawnLanes.push(0);
-                if (beatInBar === 14) {
-                    isSustain = true;
-                    sustainDur = beatStep * 2;
-                }
+                if (beatInBar % 4 === 0) spawnLanes = [0];
+                if (beatInBar % 4 === 2) spawnLanes.push(2);
+                if (beatInBar % 2 === 1) spawnLanes.push(1);
+                if (beatInBar === 14) { isSustain = true; sustainDur = beatStep * 2; }
             } else if (level === 4) {
-                spawnLanes = [stepCount % 4];
-                if (stepCount % 2 === 0) spawnLanes.push(3);
-                if (beatInBar === 0 || beatInBar === 8) {
-                    isSustain = true;
-                    sustainDur = beatStep * 1.8;
-                }
+                spawnLanes = [stepCount % LANE_COUNT];
+                if (stepCount % 2 === 0) spawnLanes.push(0);
+                if (beatInBar === 0 || beatInBar === 8) { isSustain = true; sustainDur = beatStep * 1.8; }
             } else {
-                spawnLanes = [stepCount % 4];
-                if (stepCount % 3 === 0) spawnLanes.push((stepCount + 2) % 4);
-                if (beatInBar === 0 || beatInBar === 6 || beatInBar === 12) {
-                    isSustain = true;
-                    sustainDur = beatStep * 2.5;
-                }
+                spawnLanes = [stepCount % LANE_COUNT];
+                if (stepCount % 3 === 0) spawnLanes.push((stepCount + 1) % LANE_COUNT);
+                if (beatInBar === 0 || beatInBar === 6 || beatInBar === 12) { isSustain = true; sustainDur = beatStep * 2.5; }
             }
-
             for (const lane of spawnLanes) {
-                notes.push({
-                    time: t,
-                    lane: lane,
-                    duration: isSustain ? sustainDur : 0
-                });
+                notes.push({ time: t, lane, duration: isSustain ? sustainDur : 0 });
             }
-
             t += beatStep;
         }
-
         return { notes, duration };
     }
 }
@@ -779,309 +564,259 @@ class AudioAnalyzer {
 // ----------------------------------------------------------------------------
 class BootScene extends Phaser.Scene {
     constructor() { super('BootScene'); }
-
+    preload() {
+        this.load.image('art-character', '../Assets/character-design.jpeg');
+        this.load.image('art-splash', '../Assets/splash-art.jpeg');
+        this.load.image('art-room', '../Assets/sketch-art-room.jpeg');
+        this.load.image('art-wallpaper', '../Assets/wallpaper-home.jpeg');
+    }
     create() {
         for (let i = 0; i < LANE_COUNT; i++) {
-            PixelFactory.createNoteTexture(this, `note-gem-${i}`, LANE_COLORS[i], true);
-            PixelFactory.createReceptorTexture(this, `receptor-${i}`, LANE_COLORS[i]);
+            PixelFactory.createNoteTexture(this, `note-gem-${i}`, i);
+            PixelFactory.createReceptorTexture(this, `receptor-${i}`, i);
         }
         PixelFactory.createSparksTexture(this, 'sparks');
-        PixelFactory.createAmpTexture(this, 'amp-tower');
-        PixelFactory.createDrummerTexture(
-            this, 'drummer-base',
+        PixelFactory.createDrummerTexture(this, 'drummer-base',
             playerData.outfitColor, playerData.skinColor,
             playerData.drumColor, playerData.stickColor
         );
-
         this.scene.start('MenuScene');
     }
 }
 
 // ----------------------------------------------------------------------------
-// ESCENA: MENÚ PRINCIPAL
+// ESCENA: MENU PRINCIPAL - Estilo cuaderno
 // ----------------------------------------------------------------------------
 class MenuScene extends Phaser.Scene {
     constructor() { super('MenuScene'); }
-
     create() {
-        const w = this.scale.width;
-        const h = this.scale.height;
-
+        const w = this.scale.width, h = this.scale.height;
         SoundSynth.init();
-
         this.bgGraphics = this.add.graphics();
-        this._drawMenuBackground(w, h);
+        NotebookTheme.drawPaperBg(this.bgGraphics, w, h);
 
-        this.spotlights = [];
-        for (let i = 0; i < 4; i++) {
-            const spot = this.add.graphics();
-            this.spotlights.push({ g: spot, baseAngle: i * 0.8, color: LANE_COLORS[i] });
-        }
+        // Imagen de arte como decoracion
+        const artImg = this.add.image(w * 0.82, h * 0.28, 'art-wallpaper');
+        const artScale = Math.min((w * 0.28) / artImg.width, (h * 0.35) / artImg.height);
+        artImg.setScale(artScale).setAlpha(0.3).setAngle(3);
 
-        const titleY = Math.max(45, h * 0.10);
-        this.add.text(w / 2, titleY, 'PIXEL HERO', {
-            fontSize: `${Math.min(w * 0.08, 62)}px`,
-            fontFamily: 'Impact, "Trebuchet MS", sans-serif',
-            fontStyle: 'bold',
-            color: '#ffea00',
-            stroke: '#000000',
-            strokeThickness: 10,
-            shadow: { offsetX: 4, offsetY: 4, color: '#ff1744', blur: 0, fill: true }
-        }).setOrigin(0.5);
+        // Titulo
+        const titleY = Math.max(50, h * 0.10);
+        this.add.text(w / 2, titleY, 'Drum Journey', NotebookTheme.boldTextStyle(Math.min(w * 0.1, 64), INK_HEX)).setOrigin(0.5);
+        this.add.text(w / 2, titleY + 40, 'El ritmo esta en tus manos', NotebookTheme.textStyle(Math.min(w * 0.03, 18), INK_LIGHT_HEX)).setOrigin(0.5);
 
-        this.add.text(w / 2, titleY + 42, '★ 8-BIT DRUM HIGHWAY ★', {
-            fontSize: `${Math.min(w * 0.024, 17)}px`,
-            fontFamily: 'Courier New, monospace',
-            fontStyle: 'bold',
-            color: '#00e676',
-            stroke: '#000000',
-            strokeThickness: 4
-        }).setOrigin(0.5);
+        // Drummer
+        this.drummer = this.add.image(w / 2, h * 0.33, 'drummer-base').setScale(Math.min(w, h) / 420);
+        this.tweens.add({ targets: this.drummer, y: this.drummer.y - 6, duration: 400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
 
-        this.drummer = this.add.image(w / 2, h * 0.33, 'drummer-base').setScale(Math.min(w, h) / 480);
-        this.tweens.add({
-            targets: this.drummer,
-            y: this.drummer.y - 8,
-            duration: 350,
-            yoyo: true,
-            repeat: -1,
-            ease: 'Sine.easeInOut'
+        // Info
+        this.add.text(w / 2, h * 0.46, `Monedas: ${playerData.coins}  |  Nivel: ${playerData.currentLevel}`,
+            NotebookTheme.textStyle(Math.min(w * 0.025, 15), '#78909c')).setOrigin(0.5);
+
+        // Botones
+        const btnY = h * 0.53, btnSp = Math.min(h * 0.08, 46);
+        this._btn(w / 2, btnY, `Modo Historia - Acto ${playerData.storyAct}`, INK, () => {
+            this.scene.start('StoryScene', { act: playerData.storyAct, phase: 'intro', level: playerData.currentLevel });
         });
-
-        const ampScale = Math.min(w, h) / 620;
-        this.add.image(w * 0.14, h * 0.40, 'amp-tower').setScale(ampScale);
-        this.add.image(w * 0.86, h * 0.40, 'amp-tower').setScale(ampScale).setFlipX(true);
-
-        this.add.text(w / 2, h * 0.48, `MONEDAS: ${playerData.coins} ¢  |  NIVEL: ${playerData.currentLevel}`, {
-            fontSize: `${Math.min(w * 0.022, 15)}px`,
-            fontFamily: 'Courier New, monospace',
-            color: '#ffffff',
-            backgroundColor: '#111111aa',
-            padding: { x: 12, y: 5 }
-        }).setOrigin(0.5);
-
-        // Botones de acción principales
-        const btnStartY = h * 0.54;
-        const btnSpacing = Math.min(h * 0.08, 48);
-
-        this._createRockButton(w / 2, btnStartY, `JUGAR NIVEL ${playerData.currentLevel}`, 0x00e676, () => {
+        this._btn(w / 2, btnY + btnSp, 'Juego Rapido', 0x283593, () => {
             this.scene.start('GameScene', { mode: 'default', level: playerData.currentLevel });
         });
-
-        // BOTÓN 1 VS 1 ONLINE
-        this._createRockButton(w / 2, btnStartY + btnSpacing, '⚔ DUELO 1 VS 1 ONLINE ⚔', 0xff1744, () => {
+        this._btn(w / 2, btnY + btnSp * 2, 'Duelo 1 vs 1 Online', 0x3949ab, () => {
             MultiplayerManager.openLobby(this);
         });
-
-        this._createRockButton(w / 2, btnStartY + btnSpacing * 2, 'SUBIR TU MÚSICA (MP3/WAV)', 0x2979ff, () => {
+        this._btn(w / 2, btnY + btnSp * 3, 'Subir tu Musica (MP3/WAV)', INK_LIGHT, () => {
             this._handleAudioUpload();
         });
-
-        this._createRockButton(w / 2, btnStartY + btnSpacing * 3, 'TIENDA & PERSONALIZACIÓN', 0xffea00, () => {
+        this._btn(w / 2, btnY + btnSp * 4, 'Personalizacion', PENCIL, () => {
             this.scene.start('ShopScene');
         });
 
-        this._createLevelSelector(w / 2, btnStartY + btnSpacing * 4);
+        // Selector de nivel
+        this._levelSelector(w / 2, btnY + btnSp * 5 + 10);
 
-        const footerY = h - 22;
-        this.add.text(w / 2, footerY, 'CONTROLES: [Q] Hi-Hat  [W] Snare  [E] Tom  [R] Kick  |  MANTÉN EN NOTAS LARGAS', {
-            fontSize: `${Math.min(w * 0.016, 12)}px`,
-            fontFamily: 'Courier New, monospace',
-            color: '#888888'
-        }).setOrigin(0.5);
+        // Controles
+        this.add.text(w / 2, h - 20,
+            'ESPACIO = Bombo  |  R = Hi-Hat  |  U = Caja  |  Manten en notas largas',
+            NotebookTheme.textStyle(Math.min(w * 0.017, 12), '#78909c')).setOrigin(0.5);
 
-        this.scale.on('resize', this._onResize, this);
+        this.scale.on('resize', () => { this.cameras.main.setViewport(0, 0, this.scale.width, this.scale.height); this.scene.restart(); });
     }
 
-    _drawMenuBackground(w, h) {
-        this.bgGraphics.clear();
-        this.bgGraphics.fillStyle(0x0a0914);
-        this.bgGraphics.fillRect(0, 0, w, h);
-
-        this.bgGraphics.fillStyle(0x2d1a0e);
-        this.bgGraphics.fillRect(0, h * 0.44, w, h * 0.56);
-        this.bgGraphics.fillStyle(0xd4af37, 0.4);
-        this.bgGraphics.fillRect(0, h * 0.44, w, 4);
-
-        this.bgGraphics.fillStyle(0x05040a);
-        const crowdCount = Math.floor(w / 25);
-        for (let i = 0; i < crowdCount; i++) {
-            const cx = i * 25 + 12;
-            const ch = 40 + Math.sin(i * 1.5) * 15;
-            this.bgGraphics.fillCircle(cx, h - ch, 14);
-            this.bgGraphics.fillRect(cx - 14, h - ch + 8, 28, ch);
-            if (i % 3 === 0) {
-                this.bgGraphics.fillRect(cx - 18, h - ch - 12, 5, 14);
-                this.bgGraphics.fillRect(cx - 10, h - ch - 12, 5, 14);
-            }
-        }
-    }
-
-    _createRockButton(x, y, text, color, callback) {
-        const w = Math.min(this.scale.width * 0.65, 340);
-        const h = 38;
-
+    _btn(x, y, text, color, cb) {
+        const bw = Math.min(this.scale.width * 0.65, 320), bh = 36;
         const container = this.add.container(x, y);
-        const shadow = this.add.rectangle(4, 4, w, h, 0x000000, 0.8);
-        const bg = this.add.rectangle(0, 0, w, h, 0x1e1e1e);
-        bg.setStrokeStyle(3, color);
-
-        const label = this.add.text(0, 0, text, {
-            fontSize: `${Math.min(this.scale.width * 0.021, 15)}px`,
-            fontFamily: 'Impact, sans-serif',
-            color: '#ffffff'
-        }).setOrigin(0.5);
-
+        const shadow = this.add.rectangle(3, 3, bw, bh, INK, 0.1);
+        const bg = this.add.rectangle(0, 0, bw, bh, PAPER);
+        bg.setStrokeStyle(2, color);
+        const label = this.add.text(0, 0, text, NotebookTheme.textStyle(Math.min(this.scale.width * 0.025, 16), '#' + color.toString(16).padStart(6, '0'))).setOrigin(0.5);
         container.add([shadow, bg, label]);
         bg.setInteractive({ useHandCursor: true });
-
-        bg.on('pointerover', () => {
-            bg.setFillStyle(color);
-            label.setColor('#000000');
-            SoundSynth.playHiHat();
-        });
-        bg.on('pointerout', () => {
-            bg.setFillStyle(0x1e1e1e);
-            label.setColor('#ffffff');
-        });
-        bg.on('pointerdown', () => {
-            SoundSynth.playKick();
-            callback();
-        });
-
-        return container;
+        bg.on('pointerover', () => { bg.setFillStyle(color); label.setColor(PAPER_HEX); SoundSynth.playHiHat(); });
+        bg.on('pointerout', () => { bg.setFillStyle(PAPER); label.setColor('#' + color.toString(16).padStart(6, '0')); });
+        bg.on('pointerdown', () => { SoundSynth.playKick(); cb(); });
     }
 
-    _createLevelSelector(x, y) {
-        const container = this.add.container(x, y);
-        this.add.text(x, y - 20, 'NIVEL:', {
-            fontSize: '11px', fontFamily: 'Courier New, monospace', color: '#ffea00'
-        }).setOrigin(0.5);
-
+    _levelSelector(x, y) {
+        this.add.text(x, y - 16, 'Nivel:', NotebookTheme.textStyle(12, INK_LIGHT_HEX)).setOrigin(0.5);
         for (let i = 1; i <= 5; i++) {
-            const lx = (i - 3) * 60;
-            const isUnlocked = i <= playerData.maxLevelReached;
-            const isSelected = i === playerData.currentLevel;
-
-            const box = this.add.rectangle(lx, 0, 46, 26, isSelected ? 0x00e676 : (isUnlocked ? 0x333333 : 0x151515));
-            box.setStrokeStyle(2, isUnlocked ? 0xffea00 : 0x555555);
-
-            const txt = this.add.text(lx, 0, `N${i}`, {
-                fontSize: '12px', fontFamily: 'Impact, sans-serif',
-                color: isSelected ? '#000000' : (isUnlocked ? '#ffffff' : '#666666')
-            }).setOrigin(0.5);
-
-            container.add([box, txt]);
-
-            if (isUnlocked) {
+            const lx = x + (i - 3) * 56;
+            const unlocked = i <= playerData.maxLevelReached;
+            const selected = i === playerData.currentLevel;
+            const box = this.add.rectangle(lx, y + 6, 42, 24, selected ? INK : PAPER);
+            box.setStrokeStyle(2, unlocked ? INK : GRID_LINE);
+            const txt = this.add.text(lx, y + 6, `${i}`, NotebookTheme.textStyle(14, selected ? PAPER_HEX : (unlocked ? INK_HEX : '#c8c0b0'))).setOrigin(0.5);
+            if (unlocked) {
                 box.setInteractive({ useHandCursor: true });
-                box.on('pointerdown', () => {
-                    playerData.currentLevel = i;
-                    saveUserData();
-                    this.scene.restart();
-                });
+                box.on('pointerdown', () => { playerData.currentLevel = i; saveUserData(); this.scene.restart(); });
             }
         }
     }
 
     _handleAudioUpload() {
-        const fileInput = document.getElementById('audio-upload');
-        fileInput.click();
-
-        fileInput.onchange = (e) => {
-            const file = e.target.files[0];
-            if (!file) return;
-
+        const fi = document.getElementById('audio-upload');
+        fi.click();
+        fi.onchange = (e) => {
+            const file = e.target.files[0]; if (!file) return;
             const reader = new FileReader();
-            reader.onload = (event) => {
+            reader.onload = (ev) => {
                 SoundSynth.init();
-                SoundSynth.ctx.decodeAudioData(event.target.result, (decoded) => {
-                    customAudioData.buffer = decoded;
-                    customAudioData.name = file.name;
+                SoundSynth.ctx.decodeAudioData(ev.target.result, (decoded) => {
+                    customAudioData.buffer = decoded; customAudioData.name = file.name;
                     this.scene.start('GameScene', { mode: 'custom-audio', level: playerData.currentLevel });
-                }, (err) => {
-                    alert('Error al procesar el archivo de audio. Prueba con formato MP3 o WAV estándar.');
-                });
+                }, () => { alert('Error al procesar el audio. Prueba con MP3 o WAV.'); });
             };
-            reader.readAsArrayBuffer(file);
-            fileInput.value = '';
+            reader.readAsArrayBuffer(file); fi.value = '';
         };
     }
+}
 
-    _onResize(gameSize) {
-        this.cameras.main.setViewport(0, 0, gameSize.width, gameSize.height);
-        this.scene.restart();
+// ----------------------------------------------------------------------------
+// ESCENA: MODO HISTORIA - Dialogos narrativos
+// ----------------------------------------------------------------------------
+class StoryScene extends Phaser.Scene {
+    constructor() { super('StoryScene'); }
+    init(data) {
+        this.act = data.act || 1;
+        this.phase = data.phase || 'intro'; // 'intro' or 'outro'
+        this.level = data.level || 1;
+        this.dialogueIndex = 0;
+    }
+    create() {
+        const w = this.scale.width, h = this.scale.height;
+        this.bgGraphics = this.add.graphics();
+        NotebookTheme.drawPaperBg(this.bgGraphics, w, h);
+
+        const actData = STORY_DATA.acts[Math.min(this.act - 1, STORY_DATA.acts.length - 1)];
+        const dialogues = this.phase === 'intro' ? actData.intro : actData.outro;
+        this.dialogues = dialogues;
+
+        // Fondo decorativo
+        const bgImg = this.add.image(w / 2, h * 0.35, 'art-room');
+        const bgScale = Math.min((w * 0.7) / bgImg.width, (h * 0.45) / bgImg.height);
+        bgImg.setScale(bgScale).setAlpha(0.2);
+
+        // Personaje
+        const charImg = this.add.image(w * 0.2, h * 0.4, 'art-character');
+        const charScale = Math.min((w * 0.25) / charImg.width, (h * 0.4) / charImg.height);
+        charImg.setScale(charScale).setAlpha(0.7);
+
+        // Titulo del acto
+        this.add.text(w / 2, h * 0.08, `Acto ${actData.id}: ${actData.title}`,
+            NotebookTheme.boldTextStyle(Math.min(w * 0.06, 36), INK_HEX)).setOrigin(0.5);
+
+        // Linea decorativa
+        const lineG = this.add.graphics();
+        lineG.lineStyle(2, INK, 0.3);
+        lineG.lineBetween(w * 0.15, h * 0.14, w * 0.85, h * 0.14);
+
+        // Caja de dialogo
+        this.dialogBox = this.add.graphics();
+        this.dialogBox.fillStyle(PAPER, 0.95);
+        this.dialogBox.fillRect(w * 0.08, h * 0.62, w * 0.84, h * 0.28);
+        NotebookTheme.drawDoodleRect(this.dialogBox, w * 0.08, h * 0.62, w * 0.84, h * 0.28, INK);
+
+        this.speakerText = this.add.text(w * 0.12, h * 0.64,
+            '', NotebookTheme.boldTextStyle(Math.min(w * 0.04, 22), '#cc3333'));
+        this.dialogueText = this.add.text(w * 0.12, h * 0.70, '',
+            { ...NotebookTheme.textStyle(Math.min(w * 0.035, 20), INK_HEX), wordWrap: { width: w * 0.76 } });
+
+        this.continueText = this.add.text(w * 0.85, h * 0.87, 'ESPACIO >>',
+            NotebookTheme.textStyle(Math.min(w * 0.025, 14), INK_LIGHT_HEX)).setOrigin(1, 0.5);
+        this.tweens.add({ targets: this.continueText, alpha: 0.3, duration: 600, yoyo: true, repeat: -1 });
+
+        this._showDialogue(0);
+
+        this.input.keyboard.on('keydown-SPACE', () => this._advance());
+        this.input.on('pointerdown', () => this._advance());
     }
 
-    update(time) {
-        for (let i = 0; i < this.spotlights.length; i++) {
-            const s = this.spotlights[i];
-            s.g.clear();
-            const angle = s.baseAngle + Math.sin(time * 0.0015 + i) * 0.4;
-            const w = this.scale.width;
-            const originX = (i + 1) * (w / 5);
-            s.g.fillStyle(s.color, 0.06);
-            s.g.beginPath();
-            s.g.moveTo(originX, 0);
-            s.g.lineTo(originX + Math.cos(angle - 0.2) * 500, Math.sin(angle - 0.2) * 500);
-            s.g.lineTo(originX + Math.cos(angle + 0.2) * 500, Math.sin(angle + 0.2) * 500);
-            s.g.closePath();
-            s.g.fillPath();
+    _showDialogue(idx) {
+        if (idx >= this.dialogues.length) {
+            this._finishDialogue();
+            return;
+        }
+        const d = this.dialogues[idx];
+        this.speakerText.setText(d.speaker + ':');
+        this.dialogueText.setText(d.text);
+        this.dialogueIndex = idx;
+        SoundSynth.playHiHat();
+    }
+
+    _advance() {
+        this.dialogueIndex++;
+        this._showDialogue(this.dialogueIndex);
+    }
+
+    _finishDialogue() {
+        if (this.phase === 'intro') {
+            this.scene.start('GameScene', { mode: 'story', level: this.level });
+        } else {
+            // Avanzar acto si es outro
+            if (this.act < 5) {
+                playerData.storyAct = this.act + 1;
+                if (playerData.currentLevel < 5) {
+                    playerData.currentLevel++;
+                    playerData.maxLevelReached = Math.max(playerData.maxLevelReached, playerData.currentLevel);
+                }
+                saveUserData();
+            }
+            this.scene.start('MenuScene');
         }
     }
 }
 
 // ----------------------------------------------------------------------------
-// ESCENA: GAMEPLAY (HIGHWAY 3D + MODO 1 VS 1 EN VIVO)
+// ESCENA: GAMEPLAY - Highway 3D estilo cuaderno
 // ----------------------------------------------------------------------------
 class GameScene extends Phaser.Scene {
     constructor() { super('GameScene'); }
-
     init(data) {
         this.mode = data.mode || 'default';
         this.level = data.level || 1;
         this.is1v1 = (this.mode === '1v1');
-
-        this.score = 0;
-        this.combo = 0;
-        this.maxCombo = 0;
-        this.multiplier = 1;
-        this.hits = 0;
-        this.misses = 0;
+        this.isStory = (this.mode === 'story');
+        this.score = 0; this.combo = 0; this.maxCombo = 0;
+        this.multiplier = 1; this.hits = 0; this.misses = 0;
         this.rockMeter = 0.65;
-
-        // Dificultades mecánicas
         this.enableMovingHitLine = this.level >= 3;
         this.enableBoardRotation = this.level >= 4;
-
-        this.boardAngle = 0;
-        this.targetBoardAngle = 0;
-
-        this.baseHitZ = 0.85;
-        this.currentHitZ = 0.85;
-
+        this.boardAngle = 0; this.targetBoardAngle = 0;
+        this.baseHitZ = 0.85; this.currentHitZ = 0.85;
         this.notes = [];
-        this.holdingLanes = [false, false, false, false];
-        this.activeHoldNotes = [null, null, null, null];
-
-        this.isPlaying = false;
-        this.gameStartTime = 0;
-        this.songTime = 0;
-        this.duration = 40;
-
-        this.customAudioSource = null;
-        this.lastStatsSync = 0;
+        this.holdingLanes = [false, false, false];
+        this.activeHoldNotes = [null, null, null];
+        this.isPlaying = false; this.gameStartTime = 0;
+        this.songTime = 0; this.duration = 40;
+        this.customAudioSource = null; this.lastStatsSync = 0;
+        this.drummerAlpha = 1.0;
     }
 
     create() {
-        const w = this.scale.width;
-        const h = this.scale.height;
-
-        this.keyQ = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.Q);
-        this.keyW = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.W);
-        this.keyE = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E);
+        const w = this.scale.width, h = this.scale.height;
+        this.keySpace = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
         this.keyR = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.R);
-        this.laneKeys = [this.keyQ, this.keyW, this.keyE, this.keyR];
+        this.keyU = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.U);
+        this.laneKeys = [this.keySpace, this.keyR, this.keyU];
         this.keyEsc = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ESC);
 
         this.stageGraphics = this.add.graphics();
@@ -1092,123 +827,60 @@ class GameScene extends Phaser.Scene {
 
         this.receptors = [];
         for (let i = 0; i < LANE_COUNT; i++) {
-            const r = this.add.image(0, 0, `receptor-${i}`).setOrigin(0.5);
-            this.receptors.push(r);
+            this.receptors.push(this.add.image(0, 0, `receptor-${i}`).setOrigin(0.5));
         }
 
         this.drummer = this.add.image(w / 2, h * 0.22, 'drummer-base').setScale(0.85);
-
-        this._createRockHUD();
-
+        this._createHUD();
         this._loadSong();
-
         this._startCountdown();
-
-        this.scale.on('resize', () => {
-            this.cameras.main.setViewport(0, 0, this.scale.width, this.scale.height);
-        });
+        this.scale.on('resize', () => { this.cameras.main.setViewport(0, 0, this.scale.width, this.scale.height); });
     }
 
-    _createRockHUD() {
-        const w = this.scale.width;
-        const h = this.scale.height;
-
-        this.scoreText = this.add.text(30, 25, 'SCORE: 0', {
-            fontSize: '24px', fontFamily: 'Impact, sans-serif',
-            color: '#ffffff', stroke: '#000000', strokeThickness: 5
-        });
-
-        this.multiplierText = this.add.text(30, 60, '1X', {
-            fontSize: '32px', fontFamily: 'Impact, sans-serif',
-            color: '#ffea00', stroke: '#000000', strokeThickness: 6
-        });
-
-        this.comboText = this.add.text(w / 2, 80, '', {
-            fontSize: '28px', fontFamily: 'Impact, sans-serif',
-            color: '#00e676', stroke: '#000000', strokeThickness: 6
-        }).setOrigin(0.5);
-
-        this.ratingText = this.add.text(w / 2, h * 0.65, '', {
-            fontSize: '36px', fontFamily: 'Impact, sans-serif',
-            color: '#ffffff', stroke: '#000000', strokeThickness: 6
-        }).setOrigin(0.5).setAlpha(0);
-
+    _createHUD() {
+        const w = this.scale.width, h = this.scale.height;
+        this.scoreText = this.add.text(70, 20, 'Score: 0', NotebookTheme.boldTextStyle(22, INK_HEX));
+        this.multiplierText = this.add.text(70, 50, 'x1', NotebookTheme.boldTextStyle(28, INK_LIGHT_HEX));
+        this.comboText = this.add.text(w / 2, 70, '', NotebookTheme.boldTextStyle(24, GREEN_HEX)).setOrigin(0.5);
+        this.ratingText = this.add.text(w / 2, h * 0.60, '', NotebookTheme.boldTextStyle(32, INK_HEX)).setOrigin(0.5).setAlpha(0);
         this.alertBanner = this.add.text(w / 2, h * 0.35, '', {
-            fontSize: '26px', fontFamily: 'Impact, sans-serif',
-            color: '#ff1744', stroke: '#000000', strokeThickness: 6,
-            backgroundColor: '#000000cc', padding: { x: 20, y: 8 }
+            ...NotebookTheme.boldTextStyle(22, '#cc3333'),
+            backgroundColor: '#f5f0e1ee', padding: { x: 16, y: 6 }
         }).setOrigin(0.5).setAlpha(0);
-
         this.rockMeterGraphics = this.add.graphics();
-
-        // HUD ESPECIAL PARA MODO 1 VS 1 (FACE-OFF)
         if (this.is1v1) {
-            this.rivalScoreText = this.add.text(w - 30, 25, 'RIVAL: 0', {
-                fontSize: '24px', fontFamily: 'Impact, sans-serif',
-                color: '#ff1744', stroke: '#000000', strokeThickness: 5
-            }).setOrigin(1, 0);
-
-            this.rivalComboText = this.add.text(w - 30, 60, 'COMBO: 0', {
-                fontSize: '20px', fontFamily: 'Impact, sans-serif',
-                color: '#ffea00', stroke: '#000000', strokeThickness: 4
-            }).setOrigin(1, 0);
-
-            // Barra superior de balance del duelo (Tug-of-war)
-            this.duelBalanceText = this.add.text(w / 2, 22, '⚔ DUELO EN VIVO ⚔', {
-                fontSize: '15px', fontFamily: 'Impact, sans-serif',
-                color: '#ffea00', stroke: '#000000', strokeThickness: 4
-            }).setOrigin(0.5);
+            this.rivalScoreText = this.add.text(w - 30, 20, 'Rival: 0', NotebookTheme.boldTextStyle(20, '#cc3333')).setOrigin(1, 0);
+            this.rivalComboText = this.add.text(w - 30, 48, 'Combo: 0', NotebookTheme.textStyle(16, '#cc3333')).setOrigin(1, 0);
+            this.duelBalanceText = this.add.text(w / 2, 18, 'Duelo en Vivo', NotebookTheme.boldTextStyle(14, INK_HEX)).setOrigin(0.5);
         }
     }
 
     _loadSong() {
         if (this.mode === 'custom-audio' && customAudioData.buffer) {
             const res = AudioAnalyzer.analyze(customAudioData.buffer);
-            this.notesData = res.notes;
-            this.duration = res.duration;
+            this.notesData = res.notes; this.duration = res.duration;
         } else {
             const res = AudioAnalyzer.generateLevelSong(this.level);
-            this.notesData = res.notes;
-            this.duration = res.duration;
+            this.notesData = res.notes; this.duration = res.duration;
         }
-
         this.notes = this.notesData.map(nd => ({
-            time: nd.time,
-            lane: nd.lane,
-            duration: nd.duration || 0,
+            time: nd.time, lane: nd.lane, duration: nd.duration || 0,
             sprite: this.add.image(-100, -100, `note-gem-${nd.lane}`).setVisible(false),
-            state: 'pending',
-            holdProgress: 0,
-            scored: false
+            state: 'pending', holdProgress: 0, scored: false
         }));
     }
 
     _startCountdown() {
-        const w = this.scale.width;
-        const h = this.scale.height;
+        const w = this.scale.width, h = this.scale.height;
         let count = 3;
-
-        const countText = this.add.text(w / 2, h / 2, '3', {
-            fontSize: '90px', fontFamily: 'Impact, sans-serif',
-            color: '#ffea00', stroke: '#000000', strokeThickness: 10
-        }).setOrigin(0.5);
-
+        const countText = this.add.text(w / 2, h / 2, '3', NotebookTheme.boldTextStyle(80, INK_HEX)).setOrigin(0.5);
         this.time.addEvent({
-            delay: 700,
-            repeat: 3,
+            delay: 700, repeat: 3,
             callback: () => {
                 count--;
-                if (count > 0) {
-                    countText.setText(count.toString());
-                    SoundSynth.playHiHat();
-                } else if (count === 0) {
-                    countText.setText(this.is1v1 ? '¡DUELO!' : '¡ROCK!');
-                    countText.setColor('#00e676');
-                    SoundSynth.playSnare();
-                } else {
-                    countText.destroy();
-                    this._beginPlay();
-                }
+                if (count > 0) { countText.setText(count.toString()); SoundSynth.playHiHat(); }
+                else if (count === 0) { countText.setText(this.is1v1 ? 'Duelo!' : 'Toca!'); countText.setColor(GREEN_HEX); SoundSynth.playSnare(); }
+                else { countText.destroy(); this._beginPlay(); }
             }
         });
     }
@@ -1216,7 +888,6 @@ class GameScene extends Phaser.Scene {
     _beginPlay() {
         this.isPlaying = true;
         this.gameStartTime = this.time.now;
-
         if (this.mode === 'custom-audio' && customAudioData.buffer) {
             SoundSynth.init();
             this.customAudioSource = SoundSynth.ctx.createBufferSource();
@@ -1224,202 +895,124 @@ class GameScene extends Phaser.Scene {
             this.customAudioSource.connect(SoundSynth.ctx.destination);
             this.customAudioSource.start(0);
         }
-
         if (this.enableBoardRotation) {
-            this.time.addEvent({
-                delay: 11000,
-                loop: true,
-                callback: () => this._triggerBoardRotation()
-            });
+            this.time.addEvent({ delay: 11000, loop: true, callback: () => this._triggerBoardRotation() });
         }
     }
 
     _triggerBoardRotation() {
         if (!this.isPlaying) return;
-        const nextAngle = this.targetBoardAngle === 0 ? Math.PI / 2 : 0;
-        const textMsg = nextAngle === 0 ? '⬇ TABLERO VERTICAL ⬇' : '➡ ¡ROTACIÓN HORIZONTAL! ➡';
-
-        this._showAlert(textMsg, 0xffea00);
-
-        this.tweens.add({
-            targets: this,
-            boardAngle: nextAngle,
-            duration: 1800,
-            ease: 'Cubic.easeInOut',
-            onStart: () => { SoundSynth.playTom(); },
-            onComplete: () => { this.targetBoardAngle = nextAngle; }
+        const next = this.targetBoardAngle === 0 ? Math.PI / 2 : 0;
+        this._showAlert(next === 0 ? 'Tablero Vertical' : 'Rotacion Horizontal!');
+        this.tweens.add({ targets: this, boardAngle: next, duration: 1800, ease: 'Cubic.easeInOut',
+            onStart: () => SoundSynth.playKick(), onComplete: () => { this.targetBoardAngle = next; }
         });
     }
 
-    _showAlert(text, color) {
-        this.alertBanner.setText(text);
-        this.alertBanner.setColor('#' + color.toString(16).padStart(6, '0'));
-        this.alertBanner.setAlpha(1);
-        this.tweens.add({
-            targets: this.alertBanner,
-            alpha: 0,
-            duration: 1600,
-            delay: 1200
-        });
+    _showAlert(text) {
+        this.alertBanner.setText(text).setAlpha(1);
+        this.tweens.add({ targets: this.alertBanner, alpha: 0, duration: 1600, delay: 1200 });
     }
 
-    _getPerspectivePoint(lane, z, theta = this.boardAngle) {
-        const w = this.scale.width;
-        const h = this.scale.height;
-        const cx = w / 2;
-        const cy = h / 2;
-
-        const highwayLength = Math.min(w, h) * 0.82;
-        const topWidth = Math.min(w, h) * 0.16;
-        const bottomWidth = Math.min(w, h) * 0.58;
-
+    _getPerspectivePoint(lane, z) {
+        const w = this.scale.width, h = this.scale.height;
+        const cx = w / 2, cy = h / 2;
+        const hwLen = Math.min(w, h) * 0.82;
+        const topW = Math.min(w, h) * 0.14;
+        const botW = Math.min(w, h) * 0.52;
         const t = Math.pow(Math.max(0, Math.min(1, z)), 1.6);
-
-        const uX = Math.sin(theta);
-        const uY = Math.cos(theta);
-        const vX = Math.cos(theta);
-        const vY = -Math.sin(theta);
-
-        const horizDist = highwayLength * 0.45;
-        const nearDist = highwayLength * 0.45;
-
-        const hx = cx - uX * horizDist;
-        const hy = cy - uY * horizDist;
-        const nx = cx + uX * nearDist;
-        const ny = cy + uY * nearDist;
-
-        const curX = hx + (nx - hx) * t;
-        const curY = hy + (ny - hy) * t;
-
-        const curW = topWidth + (bottomWidth - topWidth) * t;
-
-        const laneOffset = (lane - 1.5) / 2.0;
-        const px = curX + vX * (laneOffset * curW);
-        const py = curY + vY * (laneOffset * curW);
-
+        const theta = this.boardAngle;
+        const uX = Math.sin(theta), uY = Math.cos(theta);
+        const vX = Math.cos(theta), vY = -Math.sin(theta);
+        const hDist = hwLen * 0.45, nDist = hwLen * 0.45;
+        const hx = cx - uX * hDist, hy = cy - uY * hDist;
+        const nx = cx + uX * nDist, ny = cy + uY * nDist;
+        const curX = hx + (nx - hx) * t, curY = hy + (ny - hy) * t;
+        const curW = topW + (botW - topW) * t;
+        const laneOff = (lane - 1.0) / 1.5; // 3 lanes centered
+        const px = curX + vX * (laneOff * curW);
+        const py = curY + vY * (laneOff * curW);
         const scale = 0.3 + 0.85 * t;
-
-        return { x: px, y: py, width: curW, scale: scale, centerX: curX, centerY: curY, vX, vY };
+        return { x: px, y: py, width: curW, scale, centerX: curX, centerY: curY, vX, vY };
     }
 
     update(time, delta) {
         if (!this.isPlaying) return;
-
-        const w = this.scale.width;
-        const h = this.scale.height;
+        const w = this.scale.width, h = this.scale.height;
         this.songTime = (time - this.gameStartTime) / 1000;
-
-        if (Phaser.Input.Keyboard.JustDown(this.keyEsc)) {
-            this._endGame();
-            return;
-        }
-
-        if (this.enableMovingHitLine) {
-            this.currentHitZ = this.baseHitZ + Math.sin(this.songTime * 2.5) * 0.10;
-        } else {
-            this.currentHitZ = this.baseHitZ;
-        }
+        if (Phaser.Input.Keyboard.JustDown(this.keyEsc)) { this._endGame(); return; }
+        this.currentHitZ = this.enableMovingHitLine ? this.baseHitZ + Math.sin(this.songTime * 2.5) * 0.10 : this.baseHitZ;
 
         this._renderStage(w, h, time);
         this._render3DHighway();
         this._updateReceptors();
         this._handleKeyInputs(delta);
         this._updateNotes();
+        this._updateDrummerFade();
         this._updateHUD();
 
-        // Enviar estadísticas en tiempo real por WebRTC si es 1 vs 1
         if (this.is1v1 && time - this.lastStatsSync > 80) {
             this.lastStatsSync = time;
-            MultiplayerManager.sendStats({
-                score: this.score,
-                combo: this.combo,
-                multiplier: this.multiplier,
-                rockMeter: this.rockMeter,
-                hits: this.hits,
-                misses: this.misses
-            });
+            MultiplayerManager.sendStats({ score: this.score, combo: this.combo, multiplier: this.multiplier, rockMeter: this.rockMeter, hits: this.hits, misses: this.misses });
             this._render1v1Balance(w);
         }
-
-        if (this.songTime > this.duration + 2.5) {
-            this._endGame();
-        }
+        if (this.songTime > this.duration + 2.5) this._endGame();
     }
 
     _renderStage(w, h, time) {
         this.stageGraphics.clear();
-        this.stageGraphics.fillStyle(0x06060c);
+        // Fondo de cuaderno
+        this.stageGraphics.fillStyle(PAPER);
         this.stageGraphics.fillRect(0, 0, w, h);
-
-        this.stageGraphics.fillStyle(0x1a110a);
-        this.stageGraphics.fillRect(0, h * 0.45, w, h * 0.55);
-
-        for (let i = 0; i < 4; i++) {
-            const col = LANE_COLORS[i];
-            const pulse = 0.05 + 0.03 * Math.sin(time * 0.005 + i);
-            this.stageGraphics.fillStyle(col, pulse);
-            const sx = (i + 1) * (w / 5);
-            this.stageGraphics.beginPath();
-            this.stageGraphics.moveTo(sx, 0);
-            this.stageGraphics.lineTo(sx - 120, h);
-            this.stageGraphics.lineTo(sx + 120, h);
-            this.stageGraphics.closePath();
-            this.stageGraphics.fillPath();
-        }
-
-        const horiz = this._getPerspectivePoint(1.5, 0.05);
+        // Cuadricula
+        this.stageGraphics.lineStyle(0.5, GRID_LINE, 0.3);
+        for (let y = 0; y < h; y += 24) this.stageGraphics.lineBetween(0, y, w, y);
+        for (let x = 0; x < w; x += 24) this.stageGraphics.lineBetween(x, 0, x, h);
+        // Margen rojo
+        this.stageGraphics.lineStyle(2, RED_MARGIN, 0.4);
+        this.stageGraphics.lineBetween(50, 0, 50, h);
+        // Notas musicales decorativas sutiles
+        const horiz = this._getPerspectivePoint(1, 0.05);
         this.drummer.setPosition(horiz.centerX, horiz.centerY - 25);
     }
 
     _render3DHighway() {
         this.highwayGraphics.clear();
-
-        const pTopLeft = this._getPerspectivePoint(0, 0);
-        const pTopRight = this._getPerspectivePoint(3, 0);
-        const pBotLeft = this._getPerspectivePoint(0, 1);
-        const pBotRight = this._getPerspectivePoint(3, 1);
-
-        const themeColor = playerData.highwayTheme === 'neon' ? 0x051b2c : 0x18181c;
-        this.highwayGraphics.fillStyle(themeColor, 0.95);
+        const pTL = this._getPerspectivePoint(0, 0), pTR = this._getPerspectivePoint(2, 0);
+        const pBL = this._getPerspectivePoint(0, 1), pBR = this._getPerspectivePoint(2, 1);
+        // Highway como area de cuaderno con borde de tinta
+        this.highwayGraphics.fillStyle(PAPER, 0.6);
         this.highwayGraphics.beginPath();
-        this.highwayGraphics.moveTo(pTopLeft.x - pTopLeft.vX * 25, pTopLeft.y - pTopLeft.vY * 25);
-        this.highwayGraphics.lineTo(pTopRight.x + pTopRight.vX * 25, pTopRight.y + pTopRight.vY * 25);
-        this.highwayGraphics.lineTo(pBotRight.x + pBotRight.vX * 55, pBotRight.y + pBotRight.vY * 55);
-        this.highwayGraphics.lineTo(pBotLeft.x - pBotLeft.vX * 55, pBotLeft.y - pBotLeft.vY * 55);
+        this.highwayGraphics.moveTo(pTL.x - pTL.vX * 25, pTL.y - pTL.vY * 25);
+        this.highwayGraphics.lineTo(pTR.x + pTR.vX * 25, pTR.y + pTR.vY * 25);
+        this.highwayGraphics.lineTo(pBR.x + pBR.vX * 50, pBR.y + pBR.vY * 50);
+        this.highwayGraphics.lineTo(pBL.x - pBL.vX * 50, pBL.y - pBL.vY * 50);
         this.highwayGraphics.closePath();
         this.highwayGraphics.fillPath();
-
-        this.highwayGraphics.lineStyle(4, 0xd4af37, 1);
-        this.highwayGraphics.lineBetween(
-            pTopLeft.x - pTopLeft.vX * 25, pTopLeft.y - pTopLeft.vY * 25,
-            pBotLeft.x - pBotLeft.vX * 55, pBotLeft.y - pBotLeft.vY * 55
-        );
-        this.highwayGraphics.lineBetween(
-            pTopRight.x + pTopRight.vX * 25, pTopRight.y + pTopRight.vY * 25,
-            pBotRight.x + pBotRight.vX * 55, pBotRight.y + pBotRight.vY * 55
-        );
-
-        this.highwayGraphics.lineStyle(2, 0x444455, 0.6);
-        for (let i = 0.5; i <= 2.5; i += 1.0) {
-            const pStart = this._getPerspectivePoint(i, 0);
-            const pEnd = this._getPerspectivePoint(i, 1);
-            this.highwayGraphics.lineBetween(pStart.x, pStart.y, pEnd.x, pEnd.y);
+        // Bordes del highway - trazo de esferografo
+        this.highwayGraphics.lineStyle(3, INK, 0.7);
+        this.highwayGraphics.lineBetween(pTL.x - pTL.vX * 25, pTL.y - pTL.vY * 25, pBL.x - pBL.vX * 50, pBL.y - pBL.vY * 50);
+        this.highwayGraphics.lineBetween(pTR.x + pTR.vX * 25, pTR.y + pTR.vY * 25, pBR.x + pBR.vX * 50, pBR.y + pBR.vY * 50);
+        // Divisores de lane
+        this.highwayGraphics.lineStyle(1.5, INK, 0.25);
+        for (let i = 0.5; i <= 1.5; i += 1.0) {
+            const pS = this._getPerspectivePoint(i, 0), pE = this._getPerspectivePoint(i, 1);
+            this.highwayGraphics.lineBetween(pS.x, pS.y, pE.x, pE.y);
         }
-
-        const beatOffset = (this.songTime * 2.0) % 1.0;
+        // Beat markers
+        const beatOff = (this.songTime * 2.0) % 1.0;
         for (let b = 0; b < 6; b++) {
-            const zBar = (b + beatOffset) / 6.0;
+            const zBar = (b + beatOff) / 6.0;
             if (zBar > 0.05 && zBar < 0.98) {
-                const bL = this._getPerspectivePoint(0, zBar);
-                const bR = this._getPerspectivePoint(3, zBar);
-                this.highwayGraphics.lineStyle(1.5, 0x666677, 0.4);
+                const bL = this._getPerspectivePoint(0, zBar), bR = this._getPerspectivePoint(2, zBar);
+                this.highwayGraphics.lineStyle(1, INK, 0.15);
                 this.highwayGraphics.lineBetween(bL.x, bL.y, bR.x, bR.y);
             }
         }
-
+        // Hit line - trazo grueso azul
         const hitL = this._getPerspectivePoint(0, this.currentHitZ);
-        const hitR = this._getPerspectivePoint(3, this.currentHitZ);
-        this.highwayGraphics.lineStyle(4, 0xffffff, 0.8);
+        const hitR = this._getPerspectivePoint(2, this.currentHitZ);
+        this.highwayGraphics.lineStyle(4, INK, 0.8);
         this.highwayGraphics.lineBetween(hitL.x - hitL.vX * 30, hitL.y - hitL.vY * 30, hitR.x + hitR.vX * 30, hitR.y + hitR.vY * 30);
     }
 
@@ -1427,45 +1020,24 @@ class GameScene extends Phaser.Scene {
         for (let i = 0; i < LANE_COUNT; i++) {
             const pt = this._getPerspectivePoint(i, this.currentHitZ);
             const rec = this.receptors[i];
-            rec.setPosition(pt.x, pt.y);
-            rec.setScale(pt.scale * 1.1);
-            rec.setRotation(this.boardAngle);
-
-            const isDown = this.laneKeys[i].isDown;
-            if (isDown) {
-                rec.setTint(0xffffff);
-                rec.setScale(pt.scale * 1.25);
-            } else {
-                rec.clearTint();
-            }
+            rec.setPosition(pt.x, pt.y).setScale(pt.scale * 1.1).setRotation(this.boardAngle);
+            if (this.laneKeys[i].isDown) { rec.setTint(INK); rec.setScale(pt.scale * 1.25); }
+            else rec.clearTint();
         }
     }
 
     _handleKeyInputs(delta) {
         for (let i = 0; i < LANE_COUNT; i++) {
             const key = this.laneKeys[i];
-
-            if (Phaser.Input.Keyboard.JustDown(key)) {
-                this._onLaneHit(i);
-            }
-
+            if (Phaser.Input.Keyboard.JustDown(key)) this._onLaneHit(i);
             if (key.isDown && this.activeHoldNotes[i]) {
-                const holdNote = this.activeHoldNotes[i];
-                const dtSec = delta / 1000;
-                holdNote.holdProgress += dtSec;
-
+                const hn = this.activeHoldNotes[i];
+                hn.holdProgress += delta / 1000;
                 this.score += Math.floor(25 * this.multiplier);
                 this.rockMeter = Math.min(1.0, this.rockMeter + 0.003);
-
                 this._spawnHoldSparks(i);
-
-                if (Math.random() < 0.25) {
-                    SoundSynth.playSustainTone(i);
-                }
-
-                if (holdNote.holdProgress >= holdNote.duration) {
-                    this._onHoldComplete(i, holdNote);
-                }
+                if (Math.random() < 0.25) SoundSynth.playSustainTone(i);
+                if (hn.holdProgress >= hn.duration) this._onHoldComplete(i, hn);
             } else if (!key.isDown && this.activeHoldNotes[i]) {
                 this._onHoldBreak(i);
             }
@@ -1474,592 +1046,351 @@ class GameScene extends Phaser.Scene {
 
     _onLaneHit(lane) {
         SoundSynth.playLane(lane);
-
-        let bestNote = null;
-        let minDiff = Infinity;
-        const approachTime = 1.6;
-
+        let bestNote = null, minDiff = Infinity;
         for (const n of this.notes) {
             if (n.lane === lane && n.state === 'pending') {
                 const diff = Math.abs(this.songTime - n.time);
-                if (diff < minDiff && diff < 0.28) {
-                    minDiff = diff;
-                    bestNote = n;
-                }
+                if (diff < minDiff && diff < 0.28) { minDiff = diff; bestNote = n; }
             }
         }
-
         if (bestNote) {
-            let rating = 'GOOD';
-            let pts = 50;
-            let ratingColor = '#2979ff';
-
-            if (minDiff < 0.06) {
-                rating = 'PERFECT!';
-                pts = 100;
-                ratingColor = '#ffea00';
-            } else if (minDiff < 0.14) {
-                rating = 'GREAT!';
-                pts = 75;
-                ratingColor = '#00e676';
-            }
-
+            let rating = 'Bien', pts = 50, ratingCol = INK_LIGHT_HEX;
+            if (minDiff < 0.06) { rating = 'Perfecto!'; pts = 100; ratingCol = GREEN_HEX; }
+            else if (minDiff < 0.14) { rating = 'Genial!'; pts = 75; ratingCol = INK_HEX; }
             this.score += pts * this.multiplier;
-            this.combo++;
-            this.hits++;
+            this.combo++; this.hits++;
             if (this.combo > this.maxCombo) this.maxCombo = this.combo;
-
             this.multiplier = Math.min(4, 1 + Math.floor(this.combo / 10));
             this.rockMeter = Math.min(1.0, this.rockMeter + 0.05);
-
-            this._showRating(rating, ratingColor);
+            this._showRating(rating, ratingCol);
             this._spawnHitParticles(lane);
-
-            if (bestNote.duration > 0) {
-                bestNote.state = 'holding';
-                this.activeHoldNotes[lane] = bestNote;
-            } else {
-                bestNote.state = 'hit';
-                bestNote.sprite.setVisible(false);
-            }
+            if (bestNote.duration > 0) { bestNote.state = 'holding'; this.activeHoldNotes[lane] = bestNote; }
+            else { bestNote.state = 'hit'; bestNote.sprite.setVisible(false); }
         } else {
             this.rockMeter = Math.max(0, this.rockMeter - 0.04);
-            if (this.combo > 5) {
-                this.combo = 0;
-                this.multiplier = 1;
-            }
+            if (this.combo > 5) { this.combo = 0; this.multiplier = 1; }
         }
     }
 
     _onHoldComplete(lane, note) {
-        note.state = 'hit';
-        note.sprite.setVisible(false);
-        this.activeHoldNotes[lane] = null;
-
-        this.score += 200 * this.multiplier;
-        playerData.coins += 2;
-        this._showRating('HOLD MAX!', '#ffea00');
-        this._spawnHitParticles(lane);
+        note.state = 'hit'; note.sprite.setVisible(false); this.activeHoldNotes[lane] = null;
+        this.score += 200 * this.multiplier; playerData.coins += 2;
+        this._showRating('Sostenido!', GREEN_HEX); this._spawnHitParticles(lane);
     }
 
     _onHoldBreak(lane) {
         const note = this.activeHoldNotes[lane];
         if (note) {
-            note.state = 'missed';
-            note.sprite.setVisible(false);
-            this.activeHoldNotes[lane] = null;
-            this.combo = 0;
-            this.multiplier = 1;
-            this.rockMeter = Math.max(0, this.rockMeter - 0.08);
-            this._showRating('RELEASE!', '#ff1744');
-            SoundSynth.playMiss();
+            note.state = 'missed'; note.sprite.setVisible(false); this.activeHoldNotes[lane] = null;
+            this.combo = 0; this.multiplier = 1; this.rockMeter = Math.max(0, this.rockMeter - 0.08);
+            this._showRating('Soltaste!', '#cc3333'); SoundSynth.playMiss();
         }
     }
 
     _updateNotes() {
         this.sustainGraphics.clear();
         const approachTime = 1.6;
-
         for (const n of this.notes) {
-            if (n.state === 'hit' || n.state === 'missed') {
-                n.sprite.setVisible(false);
-                continue;
-            }
-
+            if (n.state === 'hit' || n.state === 'missed') { n.sprite.setVisible(false); continue; }
             const timeDiff = n.time - this.songTime;
             const z = this.currentHitZ - (timeDiff / approachTime) * this.currentHitZ;
-
             if (timeDiff < -0.22 && n.state === 'pending') {
-                n.state = 'missed';
-                n.sprite.setVisible(false);
-                this.misses++;
-                this.combo = 0;
-                this.multiplier = 1;
+                n.state = 'missed'; n.sprite.setVisible(false);
+                this.misses++; this.combo = 0; this.multiplier = 1;
                 this.rockMeter = Math.max(0, this.rockMeter - 0.12);
-                this._showRating('MISS', '#ff1744');
-                SoundSynth.playMiss();
+                this._showRating('Fallo', '#cc3333'); SoundSynth.playMiss();
                 continue;
             }
-
             if (z >= 0.0 && z <= 1.05) {
                 const pt = this._getPerspectivePoint(n.lane, z);
-                n.sprite.setPosition(pt.x, pt.y);
-                n.sprite.setScale(pt.scale);
-                n.sprite.setRotation(this.boardAngle);
-                n.sprite.setVisible(true);
-
+                n.sprite.setPosition(pt.x, pt.y).setScale(pt.scale).setRotation(this.boardAngle).setVisible(true);
                 if (n.duration > 0 && n.state !== 'missed') {
-                    const tailDurationRemaining = n.state === 'holding' ? (n.duration - n.holdProgress) : n.duration;
-                    const zTailEnd = z - (tailDurationRemaining / approachTime) * this.currentHitZ;
-
-                    const pHead = pt;
-                    const pTail = this._getPerspectivePoint(n.lane, Math.max(0, zTailEnd));
-
+                    const tailDur = n.state === 'holding' ? (n.duration - n.holdProgress) : n.duration;
+                    const zTail = z - (tailDur / approachTime) * this.currentHitZ;
+                    const pTail = this._getPerspectivePoint(n.lane, Math.max(0, zTail));
                     const col = LANE_COLORS[n.lane];
-                    this.sustainGraphics.lineStyle(Math.max(3, pt.scale * 12), col, 0.85);
-                    this.sustainGraphics.lineBetween(pHead.x, pHead.y, pTail.x, pTail.y);
-
-                    this.sustainGraphics.lineStyle(Math.max(1.5, pt.scale * 4), 0xffffff, 0.95);
-                    this.sustainGraphics.lineBetween(pHead.x, pHead.y, pTail.x, pTail.y);
+                    this.sustainGraphics.lineStyle(Math.max(3, pt.scale * 10), col, 0.6);
+                    this.sustainGraphics.lineBetween(pt.x, pt.y, pTail.x, pTail.y);
+                    this.sustainGraphics.lineStyle(Math.max(1.5, pt.scale * 3), PAPER, 0.8);
+                    this.sustainGraphics.lineBetween(pt.x, pt.y, pTail.x, pTail.y);
                 }
-            } else {
-                n.sprite.setVisible(false);
-            }
+            } else { n.sprite.setVisible(false); }
         }
+    }
+
+    _updateDrummerFade() {
+        // GDD: la banda sigue tocando, pero el baterista se desvanece con errores
+        const targetAlpha = this.rockMeter < 0.15 ? 0.1 : (this.rockMeter < 0.33 ? 0.3 : (this.rockMeter < 0.5 ? 0.6 : 1.0));
+        this.drummerAlpha += (targetAlpha - this.drummerAlpha) * 0.05;
+        this.drummer.setAlpha(this.drummerAlpha);
     }
 
     _spawnHitParticles(lane) {
         const pt = this._getPerspectivePoint(lane, this.currentHitZ);
-        for (let i = 0; i < 6; i++) {
+        for (let i = 0; i < 5; i++) {
             const spark = this.add.image(pt.x, pt.y, 'sparks').setTint(LANE_COLORS[lane]);
-            spark.setScale(0.8);
-            const angle = Math.random() * Math.PI * 2;
-            const dist = 30 + Math.random() * 40;
-            this.tweens.add({
-                targets: spark,
-                x: pt.x + Math.cos(angle) * dist,
-                y: pt.y + Math.sin(angle) * dist,
-                alpha: 0,
-                scale: 0.1,
-                duration: 250,
-                onComplete: () => spark.destroy()
-            });
+            spark.setScale(0.7);
+            const angle = Math.random() * Math.PI * 2, dist = 25 + Math.random() * 35;
+            this.tweens.add({ targets: spark, x: pt.x + Math.cos(angle) * dist, y: pt.y + Math.sin(angle) * dist,
+                alpha: 0, scale: 0.1, duration: 250, onComplete: () => spark.destroy() });
         }
     }
 
     _spawnHoldSparks(lane) {
         const pt = this._getPerspectivePoint(lane, this.currentHitZ);
-        const spark = this.add.image(
-            pt.x + (Math.random() * 20 - 10),
-            pt.y + (Math.random() * 20 - 10),
-            'sparks'
-        ).setTint(LANE_COLORS[lane]).setScale(0.5);
-
-        this.tweens.add({
-            targets: spark,
-            y: spark.y - 25,
-            alpha: 0,
-            duration: 180,
-            onComplete: () => spark.destroy()
-        });
+        const spark = this.add.image(pt.x + (Math.random() * 16 - 8), pt.y + (Math.random() * 16 - 8), 'sparks')
+            .setTint(LANE_COLORS[lane]).setScale(0.4);
+        this.tweens.add({ targets: spark, y: spark.y - 20, alpha: 0, duration: 180, onComplete: () => spark.destroy() });
     }
 
     _showRating(text, color) {
-        this.ratingText.setText(text);
-        this.ratingText.setColor(color);
-        this.ratingText.setAlpha(1);
-        this.ratingText.setScale(1.4);
-
-        this.tweens.add({
-            targets: this.ratingText,
-            scaleX: 1.0,
-            scaleY: 1.0,
-            alpha: 0,
-            duration: 500,
-            ease: 'Cubic.easeOut'
-        });
+        this.ratingText.setText(text).setColor(color).setAlpha(1).setScale(1.3);
+        this.tweens.add({ targets: this.ratingText, scaleX: 1, scaleY: 1, alpha: 0, duration: 500, ease: 'Cubic.easeOut' });
     }
 
     _updateHUD() {
-        this.scoreText.setText(`SCORE: ${this.score}`);
-        this.multiplierText.setText(`${this.multiplier}X`);
-        this.multiplierText.setColor(this.multiplier === 4 ? '#ff1744' : '#ffea00');
-
-        if (this.combo > 1) {
-            this.comboText.setText(`COMBO ${this.combo}`);
-        } else {
-            this.comboText.setText('');
-        }
-
+        this.scoreText.setText(`Score: ${this.score}`);
+        this.multiplierText.setText(`x${this.multiplier}`);
+        this.multiplierText.setColor(this.multiplier === 4 ? '#cc3333' : INK_LIGHT_HEX);
+        this.comboText.setText(this.combo > 1 ? `Combo ${this.combo}` : '');
         if (this.is1v1) {
             const r = MultiplayerManager.rivalStats;
-            this.rivalScoreText.setText(`RIVAL: ${r.score}`);
-            this.rivalComboText.setText(`COMBO: ${r.combo} (${r.multiplier}X)`);
+            this.rivalScoreText.setText(`Rival: ${r.score}`);
+            this.rivalComboText.setText(`Combo: ${r.combo} (x${r.multiplier})`);
         }
-
         this._renderRockMeter();
     }
 
     _renderRockMeter() {
-        const w = this.scale.width;
-        const g = this.rockMeterGraphics;
+        const w = this.scale.width, g = this.rockMeterGraphics;
         g.clear();
-
-        const mx = w - 45;
-        const my = 120;
-        const mH = 140;
-        const mW = 20;
-
-        g.fillStyle(0x000000, 0.8);
-        g.fillRect(mx - 2, my - 2, mW + 4, mH + 4);
-        g.lineStyle(2, 0xd4af37, 1);
-        g.strokeRect(mx - 2, my - 2, mW + 4, mH + 4);
-
-        g.fillStyle(0x220000);
-        g.fillRect(mx, my + mH * 0.66, mW, mH * 0.34);
-        g.fillStyle(0x222200);
-        g.fillRect(mx, my + mH * 0.33, mW, mH * 0.33);
-        g.fillStyle(0x002200);
-        g.fillRect(mx, my, mW, mH * 0.33);
-
-        const fillHeight = mH * this.rockMeter;
-        let fillColor = 0x00e676;
-        if (this.rockMeter < 0.33) fillColor = 0xff1744;
-        else if (this.rockMeter < 0.66) fillColor = 0xffea00;
-
-        g.fillStyle(fillColor, 1.0);
-        g.fillRect(mx + 2, my + mH - fillHeight, mW - 4, fillHeight);
+        const mx = w - 40, my = 100, mH = 130, mW = 16;
+        // Fondo del medidor
+        g.fillStyle(PAPER, 0.9);
+        g.fillRect(mx - 1, my - 1, mW + 2, mH + 2);
+        NotebookTheme.drawDoodleRect(g, mx - 1, my - 1, mW + 2, mH + 2, INK);
+        // Zonas
+        g.fillStyle(0xffcccc, 0.3); g.fillRect(mx, my + mH * 0.66, mW, mH * 0.34);
+        g.fillStyle(0xffffcc, 0.3); g.fillRect(mx, my + mH * 0.33, mW, mH * 0.33);
+        g.fillStyle(0xccffcc, 0.3); g.fillRect(mx, my, mW, mH * 0.33);
+        // Llenado
+        const fillH = mH * this.rockMeter;
+        let fillCol = GREEN;
+        if (this.rockMeter < 0.33) fillCol = RED_MARGIN;
+        else if (this.rockMeter < 0.66) fillCol = 0xc8a000;
+        g.fillStyle(fillCol, 0.7);
+        g.fillRect(mx + 1, my + mH - fillH, mW - 2, fillH);
     }
 
     _render1v1Balance(w) {
-        const g = this.rivalGraphics;
-        g.clear();
-
-        // Barra de balance de duelo Guitar Hero Face-Off (Tug-of-war)
-        const barW = Math.min(w * 0.4, 280);
-        const barH = 10;
-        const bx = (w - barW) / 2;
-        const by = 45;
-
-        g.fillStyle(0x000000, 0.8);
-        g.fillRect(bx - 2, by - 2, barW + 4, barH + 4);
-
-        // Lado TÚ (Verde) vs Lado RIVAL (Rojo)
+        const g = this.rivalGraphics; g.clear();
+        const barW = Math.min(w * 0.4, 260), barH = 8;
+        const bx = (w - barW) / 2, by = 38;
+        g.fillStyle(PAPER, 0.9); g.fillRect(bx - 1, by - 1, barW + 2, barH + 2);
+        NotebookTheme.drawDoodleRect(g, bx - 1, by - 1, barW + 2, barH + 2, INK);
         const total = Math.max(1, this.score + MultiplayerManager.rivalStats.score);
         const myRatio = this.score / total;
-
-        g.fillStyle(0x00e676, 1);
-        g.fillRect(bx, by, barW * myRatio, barH);
-
-        g.fillStyle(0xff1744, 1);
-        g.fillRect(bx + barW * myRatio, by, barW * (1 - myRatio), barH);
-
-        // Indicador central
-        g.fillStyle(0xffffff, 1);
-        g.fillRect(bx + barW * myRatio - 2, by - 4, 4, barH + 8);
+        g.fillStyle(GREEN, 0.7); g.fillRect(bx, by, barW * myRatio, barH);
+        g.fillStyle(RED_MARGIN, 0.7); g.fillRect(bx + barW * myRatio, by, barW * (1 - myRatio), barH);
+        g.fillStyle(INK, 1); g.fillRect(bx + barW * myRatio - 1, by - 3, 3, barH + 6);
     }
 
     _endGame() {
         if (!this.isPlaying) return;
         this.isPlaying = false;
-
-        if (this.customAudioSource) {
-            try { this.customAudioSource.stop(); } catch (e) {}
-        }
-
+        if (this.customAudioSource) try { this.customAudioSource.stop(); } catch (e) {}
         const totalNotes = this.notesData.length;
         const accuracy = totalNotes > 0 ? Math.round((this.hits / totalNotes) * 100) : 0;
         const passed = accuracy >= 50 && this.rockMeter > 0.15;
-
-        // Avisar fin al rival por P2P si es 1v1
-        if (this.is1v1) {
-            MultiplayerManager.send({
-                type: 'game_over',
-                finalScore: this.score,
-                accuracy: accuracy
-            });
-        }
-
+        if (this.is1v1) MultiplayerManager.send({ type: 'game_over', finalScore: this.score, accuracy });
         const coinsEarned = Math.floor(this.score / 60) + (passed ? 30 : 5);
         playerData.coins += coinsEarned;
         playerData.totalScore += this.score;
-
         if (passed && this.level >= playerData.maxLevelReached && this.level < 5) {
             playerData.maxLevelReached = this.level + 1;
             playerData.currentLevel = this.level + 1;
         }
         saveUserData();
-
         if (passed) SoundSynth.playCheer();
 
-        this.scene.start('ResultScene', {
-            is1v1: this.is1v1,
-            score: this.score,
-            combo: this.maxCombo,
-            hits: this.hits,
-            misses: this.misses,
-            totalNotes: totalNotes,
-            accuracy: accuracy,
-            passed: passed,
-            coinsEarned: coinsEarned,
-            level: this.level
-        });
+        if (this.isStory && passed) {
+            this.scene.start('StoryScene', { act: playerData.storyAct, phase: 'outro', level: this.level });
+        } else {
+            this.scene.start('ResultScene', {
+                is1v1: this.is1v1, score: this.score, combo: this.maxCombo,
+                hits: this.hits, misses: this.misses, totalNotes, accuracy, passed,
+                coinsEarned, level: this.level
+            });
+        }
     }
 }
 
 // ----------------------------------------------------------------------------
-// ESCENA: RESULTADOS (INDIVIDUAL & DUELO 1 VS 1)
+// ESCENA: RESULTADOS
 // ----------------------------------------------------------------------------
 class ResultScene extends Phaser.Scene {
     constructor() { super('ResultScene'); }
-
     init(data) { this.res = data; }
-
     create() {
-        const w = this.scale.width;
-        const h = this.scale.height;
-
+        const w = this.scale.width, h = this.scale.height;
         const g = this.add.graphics();
-        g.fillStyle(0x0a0914, 1);
-        g.fillRect(0, 0, w, h);
-
-        if (this.res.is1v1) {
-            this._render1v1Results(w, h);
-        } else {
-            this._renderSingleResults(w, h);
-        }
+        NotebookTheme.drawPaperBg(g, w, h);
+        if (this.res.is1v1) this._render1v1(w, h);
+        else this._renderSingle(w, h);
     }
 
-    _render1v1Results(w, h) {
+    _render1v1(w, h) {
         const rivalScore = MultiplayerManager.rivalStats.score || MultiplayerManager.rivalStats.finalScore || 0;
         const myScore = this.res.score;
+        const iWon = myScore > rivalScore, isTie = myScore === rivalScore;
+        const title = isTie ? 'Empate!' : (iWon ? 'Victoria!' : 'Derrota...');
+        const titleCol = isTie ? INK_LIGHT_HEX : (iWon ? GREEN_HEX : '#cc3333');
 
-        const iWon = myScore > rivalScore;
-        const isTie = myScore === rivalScore;
+        this.add.text(w / 2, h * 0.10, title, NotebookTheme.boldTextStyle(Math.min(w * 0.07, 42), titleCol)).setOrigin(0.5);
 
-        const titleText = isTie ? '⚡ ¡EMPATE DE LEYENDAS! ⚡' : (iWon ? '👑 ¡VICTORIA! ¡ERES EL REY DEL ROCK!' : '💀 ¡DERROTA! EL RIVAL TE VENCIÓ');
-        const titleColor = isTie ? '#ffea00' : (iWon ? '#00e676' : '#ff1744');
+        const colW = w * 0.35, myX = w * 0.30, rivalX = w * 0.70;
+        // Tu tarjeta
+        const cg = this.add.graphics();
+        cg.fillStyle(PAPER, 0.9); cg.fillRect(myX - colW/2, h*0.22, colW, 180);
+        NotebookTheme.drawDoodleRect(cg, myX - colW/2, h*0.22, colW, 180, GREEN);
+        this.add.text(myX, h*0.25, 'Tu', NotebookTheme.boldTextStyle(22, GREEN_HEX)).setOrigin(0.5);
+        this.add.text(myX, h*0.32, `Score: ${myScore}`, NotebookTheme.boldTextStyle(18, INK_HEX)).setOrigin(0.5);
+        this.add.text(myX, h*0.38, `Precision: ${this.res.accuracy}%`, NotebookTheme.textStyle(14, '#78909c')).setOrigin(0.5);
+        this.add.text(myX, h*0.43, `Max Combo: ${this.res.combo}`, NotebookTheme.textStyle(14, '#78909c')).setOrigin(0.5);
+        // Rival
+        cg.fillStyle(PAPER, 0.9); cg.fillRect(rivalX - colW/2, h*0.22, colW, 180);
+        NotebookTheme.drawDoodleRect(cg, rivalX - colW/2, h*0.22, colW, 180, RED_MARGIN);
+        this.add.text(rivalX, h*0.25, 'Rival', NotebookTheme.boldTextStyle(22, '#cc3333')).setOrigin(0.5);
+        this.add.text(rivalX, h*0.32, `Score: ${rivalScore}`, NotebookTheme.boldTextStyle(18, INK_HEX)).setOrigin(0.5);
+        this.add.text(rivalX, h*0.38, `Aciertos: ${MultiplayerManager.rivalStats.hits || 0}`, NotebookTheme.textStyle(14, '#78909c')).setOrigin(0.5);
+        this.add.text(rivalX, h*0.43, `Fallos: ${MultiplayerManager.rivalStats.misses || 0}`, NotebookTheme.textStyle(14, '#78909c')).setOrigin(0.5);
 
-        this.add.text(w / 2, h * 0.12, titleText, {
-            fontSize: `${Math.min(w * 0.055, 38)}px`,
-            fontFamily: 'Impact, sans-serif',
-            color: titleColor,
-            stroke: '#000000',
-            strokeThickness: 8
-        }).setOrigin(0.5);
-
-        // Comparativa Cara a Cara
-        const colW = w * 0.35;
-        const myX = w * 0.30;
-        const rivalX = w * 0.70;
-
-        // Tarjeta Tuya
-        this.add.rectangle(myX, h * 0.42, colW, 200, 0x12101e).setStrokeStyle(3, 0x00e676);
-        this.add.text(myX, h * 0.42 - 70, '🎸 TÚ', {
-            fontSize: '22px', fontFamily: 'Impact, sans-serif', color: '#00e676'
-        }).setOrigin(0.5);
-        this.add.text(myX, h * 0.42 - 30, `SCORE: ${myScore}`, {
-            fontSize: '20px', fontFamily: 'Impact, sans-serif', color: '#ffffff'
-        }).setOrigin(0.5);
-        this.add.text(myX, h * 0.42 + 5, `PRECISIÓN: ${this.res.accuracy}%`, {
-            fontSize: '15px', fontFamily: 'Courier New, monospace', color: '#aaaaaa'
-        }).setOrigin(0.5);
-        this.add.text(myX, h * 0.42 + 35, `MAX COMBO: ${this.res.combo}`, {
-            fontSize: '15px', fontFamily: 'Courier New, monospace', color: '#aaaaaa'
-        }).setOrigin(0.5);
-
-        // Tarjeta Rival
-        this.add.rectangle(rivalX, h * 0.42, colW, 200, 0x12101e).setStrokeStyle(3, 0xff1744);
-        this.add.text(rivalX, h * 0.42 - 70, '🔥 RIVAL', {
-            fontSize: '22px', fontFamily: 'Impact, sans-serif', color: '#ff1744'
-        }).setOrigin(0.5);
-        this.add.text(rivalX, h * 0.42 - 30, `SCORE: ${rivalScore}`, {
-            fontSize: '20px', fontFamily: 'Impact, sans-serif', color: '#ffffff'
-        }).setOrigin(0.5);
-        this.add.text(rivalX, h * 0.42 + 5, `ACERTADAS: ${MultiplayerManager.rivalStats.hits || 0}`, {
-            fontSize: '15px', fontFamily: 'Courier New, monospace', color: '#aaaaaa'
-        }).setOrigin(0.5);
-        this.add.text(rivalX, h * 0.42 + 35, `FALLADAS: ${MultiplayerManager.rivalStats.misses || 0}`, {
-            fontSize: '15px', fontFamily: 'Courier New, monospace', color: '#aaaaaa'
-        }).setOrigin(0.5);
-
-        // Botones
-        const btnY = h * 0.78;
-        this._createButton(w * 0.32, btnY, 'MENÚ PRINCIPAL', 0x333333, () => {
-            MultiplayerManager.cleanup();
-            this.scene.start('MenuScene');
-        });
-
-        this._createButton(w * 0.68, btnY, '🔄 REVANCHA', 0xffea00, () => {
+        this._btn(w * 0.32, h * 0.75, 'Menu Principal', PENCIL, () => { MultiplayerManager.cleanup(); this.scene.start('MenuScene'); });
+        this._btn(w * 0.68, h * 0.75, 'Revancha', INK, () => {
             MultiplayerManager.send({ type: 'rematch_req' });
             this.scene.start('GameScene', { mode: '1v1', isHost: MultiplayerManager.isHost, level: this.res.level });
         });
     }
 
-    _renderSingleResults(w, h) {
-        const titleText = this.res.passed ? '¡CONCIERTO LEGENDARIO!' : '¡ABUCHEO EN EL ESCENARIO!';
-        const titleColor = this.res.passed ? '#00e676' : '#ff1744';
+    _renderSingle(w, h) {
+        const title = this.res.passed ? 'Acto Completado!' : 'Necesitas Practicar...';
+        const titleCol = this.res.passed ? GREEN_HEX : '#cc3333';
+        this.add.text(w / 2, h * 0.10, title, NotebookTheme.boldTextStyle(Math.min(w * 0.06, 40), titleCol)).setOrigin(0.5);
 
-        this.add.text(w / 2, h * 0.12, titleText, {
-            fontSize: `${Math.min(w * 0.06, 44)}px`,
-            fontFamily: 'Impact, sans-serif',
-            color: titleColor,
-            stroke: '#000000',
-            strokeThickness: 8
-        }).setOrigin(0.5);
-
-        const stars = this.res.accuracy >= 95 ? '★★★★★' : this.res.accuracy >= 80 ? '★★★★☆' : this.res.accuracy >= 65 ? '★★★☆☆' : '★★☆☆☆';
-        this.add.text(w / 2, h * 0.22, stars, {
-            fontSize: '52px', fontFamily: 'Impact, sans-serif',
-            color: '#ffea00', stroke: '#000000', strokeThickness: 6
-        }).setOrigin(0.5);
+        // Estrellas dibujadas
+        const stars = this.res.accuracy >= 95 ? 5 : this.res.accuracy >= 80 ? 4 : this.res.accuracy >= 65 ? 3 : 2;
+        let starStr = '';
+        for (let i = 0; i < 5; i++) starStr += i < stars ? '★ ' : '☆ ';
+        this.add.text(w / 2, h * 0.19, starStr, NotebookTheme.boldTextStyle(40, INK_LIGHT_HEX)).setOrigin(0.5);
 
         const stats = [
-            `PUNTUACIÓN FINAL: ${this.res.score}`,
-            `MÁXIMO COMBO: ${this.res.combo}`,
-            `NOTAS ACERTADAS: ${this.res.hits} / ${this.res.totalNotes}`,
-            `NOTAS FALLADAS: ${this.res.misses}`,
-            `PRECISIÓN: ${this.res.accuracy}%`,
-            `MONEDAS GANADAS: +${this.res.coinsEarned} ¢`,
-            `TOTAL DE MONEDAS: ${playerData.coins} ¢`
+            `Puntuacion: ${this.res.score}`,
+            `Max Combo: ${this.res.combo}`,
+            `Aciertos: ${this.res.hits} / ${this.res.totalNotes}`,
+            `Fallos: ${this.res.misses}`,
+            `Precision: ${this.res.accuracy}%`,
+            `Monedas ganadas: +${this.res.coinsEarned}`,
+            `Total monedas: ${playerData.coins}`
         ];
-
         stats.forEach((s, idx) => {
-            this.add.text(w / 2, h * 0.32 + idx * 30, s, {
-                fontSize: `${Math.min(w * 0.024, 16)}px`,
-                fontFamily: 'Courier New, monospace',
-                color: '#ffffff'
-            }).setOrigin(0.5);
+            this.add.text(w / 2, h * 0.28 + idx * 28, s,
+                NotebookTheme.textStyle(Math.min(w * 0.028, 17), INK_HEX)).setOrigin(0.5);
         });
 
-        const btnY = h * 0.75;
-        this._createButton(w * 0.32, btnY, 'MENÚ PRINCIPAL', 0x333333, () => {
-            this.scene.start('MenuScene');
-        });
-
+        this._btn(w * 0.32, h * 0.75, 'Menu Principal', PENCIL, () => this.scene.start('MenuScene'));
         if (this.res.passed) {
-            this._createButton(w * 0.68, btnY, 'TIENDA & MEJORAS', 0xffea00, () => {
-                this.scene.start('ShopScene');
-            });
+            this._btn(w * 0.68, h * 0.75, 'Personalizacion', INK, () => this.scene.start('ShopScene'));
         } else {
-            this._createButton(w * 0.68, btnY, 'REINTENTAR', 0xff1744, () => {
-                this.scene.start('GameScene', { mode: 'default', level: this.res.level });
-            });
+            this._btn(w * 0.68, h * 0.75, 'Reintentar', RED_MARGIN, () => this.scene.start('GameScene', { mode: 'default', level: this.res.level }));
         }
     }
 
-    _createButton(x, y, text, color, cb) {
-        const bg = this.add.rectangle(x, y, 220, 46, 0x1e1e1e).setStrokeStyle(3, color);
-        const txt = this.add.text(x, y, text, {
-            fontSize: '15px', fontFamily: 'Impact, sans-serif', color: '#ffffff'
-        }).setOrigin(0.5);
-
+    _btn(x, y, text, color, cb) {
+        const bg = this.add.rectangle(x, y, 200, 40, PAPER).setStrokeStyle(2, color);
+        const txt = this.add.text(x, y, text, NotebookTheme.textStyle(15, '#' + color.toString(16).padStart(6, '0'))).setOrigin(0.5);
         bg.setInteractive({ useHandCursor: true });
-        bg.on('pointerover', () => { bg.setFillStyle(color); txt.setColor('#000000'); SoundSynth.playHiHat(); });
-        bg.on('pointerout', () => { bg.setFillStyle(0x1e1e1e); txt.setColor('#ffffff'); });
+        bg.on('pointerover', () => { bg.setFillStyle(color); txt.setColor(PAPER_HEX); SoundSynth.playHiHat(); });
+        bg.on('pointerout', () => { bg.setFillStyle(PAPER); txt.setColor('#' + color.toString(16).padStart(6, '0')); });
         bg.on('pointerdown', () => { SoundSynth.playKick(); cb(); });
     }
 }
 
 // ----------------------------------------------------------------------------
-// ESCENA: TIENDA & PERSONALIZACIÓN
+// ESCENA: TIENDA / PERSONALIZACION - Cuaderno de stickers
 // ----------------------------------------------------------------------------
 class ShopScene extends Phaser.Scene {
     constructor() { super('ShopScene'); }
-
     create() {
-        const w = this.scale.width;
-        const h = this.scale.height;
+        const w = this.scale.width, h = this.scale.height;
+        const bg = this.add.graphics();
+        NotebookTheme.drawPaperBg(bg, w, h);
 
-        this.add.text(w / 2, 35, 'TIENDA ROCK: PERSONALIZACIÓN', {
-            fontSize: `${Math.min(w * 0.05, 34)}px`,
-            fontFamily: 'Impact, sans-serif',
-            color: '#ffea00', stroke: '#000000', strokeThickness: 7
-        }).setOrigin(0.5);
-
-        this.coinsText = this.add.text(w / 2, 70, `TUS MONEDAS: ${playerData.coins} ¢`, {
-            fontSize: '18px', fontFamily: 'Courier New, monospace', color: '#00e676'
-        }).setOrigin(0.5);
+        this.add.text(w / 2, 30, 'Cuaderno de Personalizacion', NotebookTheme.boldTextStyle(Math.min(w * 0.05, 30), INK_HEX)).setOrigin(0.5);
+        this.coinsText = this.add.text(w / 2, 60, `Monedas: ${playerData.coins}`, NotebookTheme.textStyle(16, GREEN_HEX)).setOrigin(0.5);
 
         this._updatePreview();
-
-        this._createSection('COLOR DE BATERÍA', h * 0.22, [
-            { col: 0x886644, name: 'Madera', price: 0, prop: 'drumColor', list: 'unlockedDrums' },
-            { col: 0xcc2222, name: 'Rojo Fuego', price: 40, prop: 'drumColor', list: 'unlockedDrums' },
-            { col: 0x2244cc, name: 'Azul Rayo', price: 40, prop: 'drumColor', list: 'unlockedDrums' },
-            { col: 0x22cc22, name: 'Verde Tóxico', price: 50, prop: 'drumColor', list: 'unlockedDrums' },
-            { col: 0xffea00, name: 'Oro Real', price: 100, prop: 'drumColor', list: 'unlockedDrums' }
+        this._section('Tinta de Bateria', h * 0.20, [
+            { col: 0x1a237e, name: 'Azul Clasico', price: 0, prop: 'drumColor', list: 'unlockedDrums' },
+            { col: 0x283593, name: 'Azul Medio', price: 30, prop: 'drumColor', list: 'unlockedDrums' },
+            { col: 0x000000, name: 'Negro Tinta', price: 40, prop: 'drumColor', list: 'unlockedDrums' },
+            { col: 0xcc3333, name: 'Rojo Correccion', price: 50, prop: 'drumColor', list: 'unlockedDrums' },
+            { col: 0x2d8a4e, name: 'Verde Aprobado', price: 80, prop: 'drumColor', list: 'unlockedDrums' }
+        ]);
+        this._section('Tinta de Baquetas', h * 0.42, [
+            { col: 0x283593, name: 'Azul', price: 0, prop: 'stickColor', list: 'unlockedSticks' },
+            { col: 0x3949ab, name: 'Indigo', price: 25, prop: 'stickColor', list: 'unlockedSticks' },
+            { col: 0xcc3333, name: 'Rojo', price: 35, prop: 'stickColor', list: 'unlockedSticks' },
+            { col: 0x000000, name: 'Negro', price: 50, prop: 'stickColor', list: 'unlockedSticks' }
+        ]);
+        this._section('Tinta de Ropa', h * 0.62, [
+            { col: 0x3949ab, name: 'Indigo', price: 0, prop: 'outfitColor', list: 'unlockedOutfits' },
+            { col: 0x1a237e, name: 'Azul Oscuro', price: 30, prop: 'outfitColor', list: 'unlockedOutfits' },
+            { col: 0xcc3333, name: 'Rojo', price: 45, prop: 'outfitColor', list: 'unlockedOutfits' },
+            { col: 0x2d8a4e, name: 'Verde', price: 70, prop: 'outfitColor', list: 'unlockedOutfits' }
         ]);
 
-        this._createSection('COLOR DE BAQUETAS', h * 0.42, [
-            { col: 0xddcc88, name: 'Roble', price: 0, prop: 'stickColor', list: 'unlockedSticks' },
-            { col: 0xffea00, name: 'Láser Amarillo', price: 30, prop: 'stickColor', list: 'unlockedSticks' },
-            { col: 0x00e676, name: 'Neón Verde', price: 40, prop: 'stickColor', list: 'unlockedSticks' },
-            { col: 0xff1744, name: 'Rubí Carmesí', price: 60, prop: 'stickColor', list: 'unlockedSticks' }
-        ]);
-
-        this._createSection('ROPA DEL BATERISTA', h * 0.62, [
-            { col: 0x111111, name: 'Cuero Negro', price: 0, prop: 'outfitColor', list: 'unlockedOutfits' },
-            { col: 0x2244cc, name: 'Chaleco Mezclilla', price: 35, prop: 'outfitColor', list: 'unlockedOutfits' },
-            { col: 0xff1744, name: 'Rocker Sangre', price: 50, prop: 'outfitColor', list: 'unlockedOutfits' },
-            { col: 0xffea00, name: 'Chaqueta Dorada', price: 90, prop: 'outfitColor', list: 'unlockedOutfits' }
-        ]);
-
-        const backBtn = this.add.rectangle(w / 2, h - 45, 200, 40, 0x1e1e1e).setStrokeStyle(3, 0xff1744);
-        const backTxt = this.add.text(w / 2, h - 45, 'VOLVER AL MENÚ', {
-            fontSize: '15px', fontFamily: 'Impact, sans-serif', color: '#ffffff'
-        }).setOrigin(0.5);
-
+        const backBtn = this.add.rectangle(w / 2, h - 40, 180, 36, PAPER).setStrokeStyle(2, INK);
+        this.add.text(w / 2, h - 40, 'Volver al Menu', NotebookTheme.textStyle(15, INK_HEX)).setOrigin(0.5);
         backBtn.setInteractive({ useHandCursor: true });
         backBtn.on('pointerdown', () => this.scene.start('MenuScene'));
     }
 
-    _createSection(title, startY, items) {
+    _section(title, startY, items) {
         const w = this.scale.width;
-        this.add.text(w * 0.12, startY, title, {
-            fontSize: '14px', fontFamily: 'Impact, sans-serif', color: '#ffea00'
-        });
-
+        this.add.text(w * 0.12, startY, title, NotebookTheme.boldTextStyle(15, INK_HEX));
         items.forEach((item, idx) => {
-            const x = w * 0.12 + idx * 85 + 30;
-            const y = startY + 45;
-
+            const x = w * 0.12 + idx * 80 + 30, y = startY + 40;
             const isUnlocked = playerData[item.list].includes(item.col);
             const isEquipped = playerData[item.prop] === item.col;
-
-            const box = this.add.rectangle(x, y, 40, 40, item.col)
-                .setStrokeStyle(3, isEquipped ? 0x00e676 : (isUnlocked ? 0xffffff : 0x555555))
+            const box = this.add.rectangle(x, y, 36, 36, item.col)
+                .setStrokeStyle(2, isEquipped ? GREEN : (isUnlocked ? INK : GRID_LINE))
                 .setInteractive({ useHandCursor: true });
-
-            const statusText = isEquipped ? '✓ EQUIP' : isUnlocked ? 'USAR' : `${item.price}¢`;
-            this.add.text(x, y + 30, statusText, {
-                fontSize: '10px', fontFamily: 'Courier New, monospace',
-                color: isEquipped ? '#00e676' : isUnlocked ? '#ffffff' : '#ffea00'
-            }).setOrigin(0.5);
-
+            const statusText = isEquipped ? 'Equipado' : isUnlocked ? 'Usar' : `${item.price}`;
+            this.add.text(x, y + 28, statusText, NotebookTheme.textStyle(10, isEquipped ? GREEN_HEX : (isUnlocked ? INK_HEX : INK_LIGHT_HEX))).setOrigin(0.5);
             box.on('pointerdown', () => {
                 if (isEquipped) return;
-                if (isUnlocked) {
-                    playerData[item.prop] = item.col;
-                    saveUserData();
-                    this._refreshTextures();
-                    this.scene.restart();
-                } else if (playerData.coins >= item.price) {
-                    playerData.coins -= item.price;
-                    playerData[item.list].push(item.col);
-                    playerData[item.prop] = item.col;
-                    saveUserData();
-                    this._refreshTextures();
-                    SoundSynth.playCheer();
-                    this.scene.restart();
-                } else {
-                    SoundSynth.playMiss();
-                    alert('¡No tienes suficientes monedas para desbloquear este artículo!');
-                }
+                if (isUnlocked) { playerData[item.prop] = item.col; saveUserData(); this._refreshTex(); this.scene.restart(); }
+                else if (playerData.coins >= item.price) {
+                    playerData.coins -= item.price; playerData[item.list].push(item.col);
+                    playerData[item.prop] = item.col; saveUserData(); this._refreshTex(); SoundSynth.playCheer(); this.scene.restart();
+                } else { SoundSynth.playMiss(); }
             });
         });
     }
 
-    _refreshTextures() {
-        PixelFactory.createDrummerTexture(
-            this, 'drummer-base',
-            playerData.outfitColor, playerData.skinColor,
-            playerData.drumColor, playerData.stickColor
-        );
+    _refreshTex() {
+        PixelFactory.createDrummerTexture(this, 'drummer-base', playerData.outfitColor, playerData.skinColor, playerData.drumColor, playerData.stickColor);
     }
 
     _updatePreview() {
-        const w = this.scale.width;
-        const h = this.scale.height;
-        this.add.image(w * 0.82, h * 0.48, 'drummer-base').setScale(1.8);
-        this.add.text(w * 0.82, h * 0.32, 'VISTA PREVIA', {
-            fontSize: '14px', fontFamily: 'Impact, sans-serif', color: '#aaaaaa'
-        }).setOrigin(0.5);
+        const w = this.scale.width, h = this.scale.height;
+        this.add.image(w * 0.82, h * 0.45, 'drummer-base').setScale(1.6);
+        this.add.text(w * 0.82, h * 0.30, 'Vista Previa', NotebookTheme.textStyle(14, '#78909c')).setOrigin(0.5);
     }
 }
 
 // ----------------------------------------------------------------------------
-// INICIALIZACIÓN Y CONFIGURACIÓN PHASER
+// CONFIGURACION PHASER
 // ----------------------------------------------------------------------------
 const config = {
     type: Phaser.AUTO,
@@ -2070,13 +1401,10 @@ const config = {
         height: '100%',
         autoCenter: Phaser.Scale.CENTER_BOTH
     },
-    physics: {
-        default: 'arcade',
-        arcade: { gravity: { y: 0 }, debug: false }
-    },
-    pixelArt: true,
+    physics: { default: 'arcade', arcade: { gravity: { y: 0 }, debug: false } },
+    pixelArt: false,
     roundPixels: true,
-    scene: [BootScene, MenuScene, GameScene, ResultScene, ShopScene]
+    scene: [BootScene, MenuScene, StoryScene, GameScene, ResultScene, ShopScene]
 };
 
 const game = new Phaser.Game(config);

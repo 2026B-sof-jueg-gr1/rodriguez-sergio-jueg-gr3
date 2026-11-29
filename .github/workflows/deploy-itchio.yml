@@ -1,0 +1,28 @@
+name: Deploy to itch.io
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  deploy-itchio:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Create itch.io bundle
+        run: |
+          mkdir -p dist
+          cp -r mi-primer-juego/* dist/
+          cp -r Assets dist/Assets
+
+      - name: Deploy to itch.io via Butler
+        uses: manleydev/butler-publish-itchio-action@v1.0.3
+        env:
+          BUTLER_CREDENTIALS: ${{ secrets.BUTLER_API_KEY }}
+          CHANNEL: html5
+          ITCH_GAME: drum-journey
+          ITCH_USER: ${{ secrets.ITCH_USER }}
+          PACKAGE: dist
