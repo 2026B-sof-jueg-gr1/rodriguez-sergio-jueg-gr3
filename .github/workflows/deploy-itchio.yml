@@ -17,6 +17,7 @@ jobs:
           mkdir -p dist
           cp -r mi-primer-juego/* dist/
           cp -r Assets dist/Assets
+          sed -i 's#\.\./Assets/#Assets/#g' dist/game.js
 
       - name: Deploy to itch.io via Butler
         uses: manleydev/butler-publish-itchio-action@v1.0.3
