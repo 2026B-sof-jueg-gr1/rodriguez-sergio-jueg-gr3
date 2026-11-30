@@ -19,11 +19,15 @@ jobs:
           cp -r Assets dist/Assets
           sed -i 's#\.\./Assets/#Assets/#g' dist/game.js
 
+      - name: Install butler
+        run: |
+          curl -L -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q butler.zip -d butler-bin
+          chmod +x butler-bin/butler
+          ./butler-bin/butler -V
+
       - name: Deploy to itch.io via Butler
-        uses: manleydev/butler-publish-itchio-action@v1.0.3
         env:
-          BUTLER_CREDENTIALS: ${{ secrets.BUTLER_API_KEY }}
-          CHANNEL: html5
-          ITCH_GAME: drum-journey
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
           ITCH_USER: ${{ secrets.ITCH_USER }}
-          PACKAGE: dist
+        run: ./butler-bin/butler push dist "$ITCH_USER/drum-journey:html5"
